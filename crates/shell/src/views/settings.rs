@@ -247,7 +247,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section("Cụm cạnh đồng hồ");
             l.note("Kéo các icon trên thanh để đổi chỗ, kéo ra khỏi thanh để ẩn. Icon chạy nền thì kéo từ bảng cài đặt nhanh xuống.");
-            let own = [("weather", tr("Weather")), ("network", tr("Network")), ("sound", tr("Volume")), ("battery", tr("Power"))];
+            let own = [("weather", tr("Weather")), (corner::BACKGROUND, tr("In the background")), ("network", tr("Network")), ("sound", tr("Volume")), ("battery", tr("Power"))];
             let mut all: Vec<(String, String)> = own.iter().filter(|o| o.0 != "battery" || st.battery.is_some()).map(|o| (o.0.into(), o.1.into())).collect();
             all.extend(super::quick::tray(st).into_iter().filter_map(|i| Some((st.tray_names.get(i)?.clone(), super::quick::tray_tip(&st.tray[i])))));
             // Those whose program is not running now.

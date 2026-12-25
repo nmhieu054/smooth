@@ -249,6 +249,7 @@ fn status(f: &mut Flow, st: &State, name: &str, ears: bool) {
             f.gap(5.0);
             f.text(&degrees(st, w.temp), 13.0, 600, c.text);
         }
+        (corner::BACKGROUND, ..) => f.icon(if st.cfg.bar.edge == smooth_core::config::Edge::Bottom { g::UP } else { g::DOWN }, 11.0, c.text),
         ("network", ..) => f.icon(net_glyph(st), 17.0, if st.net.online { c.text } else { c.dim }),
         ("sound", ..) => f.icon(volume_glyph(st), 17.0, if st.sound.muted { c.dim } else { c.text }),
         ("battery", _, Some(b)) => {
@@ -303,6 +304,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let i = st.tray_at(n);
                     let (label, detail, act) = match *n {
                         "weather" => (tr("Weather").into(), st.weather.as_ref().map_or(String::new(), |w| degrees(st, w.temp)), Act::Toggle(What::Weather)),
+                        corner::BACKGROUND => (tr("In the background").into(), String::new(), Act::Toggle(What::Quick(Quick::Tray))),
                         "network" => (tr("Network").into(), if st.net.name.is_empty() { tr("Not connected").into() } else { st.net.name.clone() }, Act::Toggle(What::Quick(Quick::Main))),
                         "sound" => (tr("Volume").into(), percent(st.sound.volume), Act::Toggle(What::Quick(Quick::Main))),
                         "battery" => (tr("Power").into(), st.battery.as_ref().map_or(String::new(), |b| format!("{}%", b.percent)), Act::Toggle(What::Quick(Quick::Main))),
@@ -311,7 +313,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     };
                     let s = ui.spot(r, &label, 16.0, act);
                     s.alt = i.map_or(Act::Open(What::Menu(Menu::Bar)), Act::TrayMenu);
-                    s.tip = i.map(|_| label);
+                    s.tip = (i.is_some() || *n == corner::BACKGROUND).then_some(label);
                     s.detail = detail;
                     s.drag = Some(n.to_string());
                 }

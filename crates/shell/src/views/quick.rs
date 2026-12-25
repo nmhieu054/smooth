@@ -10,6 +10,7 @@ use std::rc::Rc;
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
+const ARROW_COLS: usize = 6;
 
 pub fn tray_tip(t: &smooth_platform::tray::Icon) -> String {
     if t.tip.is_empty() {
@@ -38,6 +39,10 @@ fn brightness_never_controls_a_different_screen() {
 
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
+        Quick::Tray => {
+            let rows = tray(st).len().div_ceil(ARROW_COLS).max(1) as f32;
+            return (PAD * 2.0 + ARROW_COLS as f32 * 42.0, (PAD * 2.0 + 28.0 + rows * 42.0).min(ctx.h - 24.0));
+        }
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
@@ -63,6 +68,7 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0));
         }
         Quick::Power => power(ui, a),
+        Quick::Tray => background(ui, a),
     }
 }
 
@@ -197,18 +203,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     let icons = tray(st);
     if !icons.is_empty() {
         ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
-        for row in icons.chunks(TRAY_COLS) {
-            for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
-                let t = &st.tray[*i];
-                let q = r.center(38.0, 38.0);
-                let tip = tray_tip(t);
-                let s = ui.spot(q, &tip, 11.0, Act::Tray(*i));
-                s.alt = Act::TrayMenu(*i);
-                s.tip = Some(tip);
-                s.drag = st.tray_names.get(*i).cloned();
-                ui.picture(&IconRef::File(format!("tray:{i}")), q.center(20.0, 20.0));
-            }
-        }
+        tray_rows(ui, &mut a, &icons, TRAY_COLS);
         a.cut_top(8.0);
     }
     let mut foot = a.cut_top(36.0);
@@ -225,6 +220,31 @@ fn main(ui: &mut Ui, mut a: Rect) {
         foot.cut_left(6.0);
         ui.text(&format!("{} {}", st.app_name(m), tr("is listening")), foot, 12.5, 400, c.dim);
     }
+}
+
+fn tray_rows(ui: &mut Ui, a: &mut Rect, icons: &[usize], cols: usize) {
+    let st = ui.st;
+    for row in icons.chunks(cols) {
+        for (i, r) in row.iter().zip(a.cut_top(42.0).columns(cols, 0.0)) {
+            let t = &st.tray[*i];
+            let q = r.center(38.0, 38.0);
+            let tip = tray_tip(t);
+            let s = ui.spot(q, &tip, 11.0, Act::Tray(*i));
+            s.alt = Act::TrayMenu(*i);
+            s.tip = Some(tip);
+            s.drag = st.tray_names.get(*i).cloned();
+            ui.picture(&IconRef::File(format!("tray:{i}")), q.center(20.0, 20.0));
+        }
+    }
+}
+/// What the arrow in the corner opens.
+fn background(ui: &mut Ui, mut a: Rect) {
+    let icons = tray(ui.st);
+    ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, ui.c.dim);
+    if icons.is_empty() {
+        ui.center("Không có app nào", a, 12.5, 400, ui.c.faint);
+    }
+    tray_rows(ui, &mut a, &icons, ARROW_COLS);
 }
 
 fn wifi(ui: &mut Ui, mut a: Rect) {

@@ -151,6 +151,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
+        "background" => What::Quick(Quick::Tray),
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),

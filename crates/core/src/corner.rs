@@ -3,7 +3,9 @@
 /// Always there, so that the row never becomes empty.
 pub const CLOCK: &str = "clock";
 /// What can stand there besides the icons of programs.
-pub const OWN: [&str; 5] = ["weather", "network", "sound", "battery", CLOCK];
+pub const OWN: [&str; 6] = ["weather", BACKGROUND, "network", "sound", "battery", CLOCK];
+/// The arrow that opens the list of programs in the background.
+pub const BACKGROUND: &str = "background";
 const TRAY: &str = "tray:";
 
 /// A name for the icon each program has in the notification area, given the programs in their order.
@@ -23,7 +25,7 @@ pub fn program(name: &str) -> Option<&str> {
 }
 /// Icons stand closer together than words.
 pub fn is_icon(name: &str) -> bool {
-    matches!(name, "network" | "sound" | "battery") || program(name).is_some()
+    matches!(name, BACKGROUND | "network" | "sound" | "battery") || program(name).is_some()
 }
 
 /// Put it before another one, or at the end. It may be new there.
