@@ -44,6 +44,8 @@ pub enum Tick {
     /// Is anything covering a screen?
     Look,
     Cover,
+    /// Has Explorer kept the strips? With how often to look again.
+    Strip(u8),
     Tip,
     /// The pointer left a preview.
     Unhover,
@@ -552,6 +554,17 @@ impl App {
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover(),
+            Tick::Strip(left) => {
+                for s in self.screens.iter_mut().filter(|s| s.strip_lost(&self.st)) {
+                    // It may not even know the strip any more, so from the beginning.
+                    s.forget_strip();
+                    s.reserve(&self.st, true);
+                }
+                // Also when all is well: for some seconds they come and go.
+                if left > 0 {
+                    self.after(Tick::Strip(left - 1), 2000);
+                }
+            }
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 if self.soft {
@@ -1181,6 +1194,9 @@ impl App {
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
+        }
+        if on {
+            self.after(Tick::Strip(5), 2000);
         }
     }
 

@@ -268,8 +268,15 @@ impl Overlay {
             self.strip = None;
             return;
         }
-        let height = (layout::STRIP * self.scale).round() as i32;
+        let height = self.strip_height();
         self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, st.cfg.bar.edge == Edge::Top, height);
+    }
+    fn strip_height(&self) -> i32 {
+        (layout::STRIP * self.scale).round() as i32
+    }
+    /// The strip was asked for, but windows do not keep off it.
+    pub fn strip_lost(&self, st: &State) -> bool {
+        self.strip.is_some() && !Strip::kept(&self.m, st.cfg.bar.edge == Edge::Top, self.strip_height())
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self, st: &State) -> (i32, i32, i32, i32) {

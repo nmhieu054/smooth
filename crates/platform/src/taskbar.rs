@@ -200,6 +200,16 @@ impl Strip {
         let strip = [self.hwnd as i64, edge as i64, m.x as i64, from as i64, (m.x + m.w) as i64, to as i64];
         ask(move || send_out(strip));
     }
+    /// Whether windows really keep off a strip of that height. Explorer can lose one that is asked for
+    /// while it is busy with its own taskbar.
+    pub fn kept(m: &crate::util::Monitor, top: bool, height: i32) -> bool {
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !unsafe { GetMonitorInfoW(HMONITOR(m.id as _), &mut i) }.as_bool() {
+            return true;
+        }
+        let (all, work) = (i.rcMonitor, i.rcWork);
+        height <= if top { work.top - all.top } else { all.bottom - work.bottom }
+    }
 }
 impl Drop for Strip {
     fn drop(&mut self) {
