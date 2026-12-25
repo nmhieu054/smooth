@@ -477,7 +477,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
@@ -934,6 +934,7 @@ impl App {
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
                 }
+                st.past.add(&s);
                 st.stats = s;
                 if let Some(t) = top {
                     st.top = t;
@@ -1586,7 +1587,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }

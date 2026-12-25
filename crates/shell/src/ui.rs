@@ -53,6 +53,7 @@ pub mod g {
     pub const TIMER: char = '\u{E916}';
     pub const CLOCK: char = '\u{E823}';
     pub const CPU: char = '\u{E950}';
+    pub const GPU: char = '\u{E7FC}';
     pub const MEMORY: char = '\u{EEA0}';
     pub const DISK: char = '\u{EDA2}';
     pub const NETWORK: char = '\u{E968}';

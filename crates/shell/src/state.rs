@@ -366,6 +366,40 @@ pub enum Pill {
     Idle,
 }
 
+/// The last minute or two of what the processor and the graphics card said, for the charts.
+#[derive(Default)]
+pub struct Past {
+    pub celsius: VecDeque<f32>,
+    pub clock: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
+    pub gpu_celsius: VecDeque<f32>,
+    pub gpu_clock: VecDeque<f32>,
+    /// The most since Smooth was started.
+    pub hottest: f32,
+    pub gpu_hottest: f32,
+}
+impl Past {
+    pub fn add(&mut self, s: &os::stats::Stats) {
+        let put = |q: &mut VecDeque<f32>, v: Option<f32>| match v {
+            Some(v) => {
+                q.push_back(v);
+                while q.len() > 60 {
+                    q.pop_front();
+                }
+            }
+            // A line across the gap would be made up.
+            None => q.clear(),
+        };
+        put(&mut self.celsius, s.celsius);
+        put(&mut self.clock, s.clock);
+        put(&mut self.gpu, s.gpu.as_ref().map(|g| g.load));
+        put(&mut self.gpu_celsius, s.gpu.as_ref().map(|g| g.celsius));
+        put(&mut self.gpu_clock, s.gpu.as_ref().map(|g| g.clock));
+        self.hottest = self.hottest.max(s.celsius.unwrap_or(0.0));
+        self.gpu_hottest = self.gpu_hottest.max(s.gpu.as_ref().map_or(0.0, |g| g.celsius));
+    }
+}
+
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -404,6 +438,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub past: Past,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -518,6 +553,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            past: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],

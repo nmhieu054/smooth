@@ -88,7 +88,8 @@ fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
-        Island::Cpu => percent(s.cpu),
+        Island::Cpu => [Some(percent(s.cpu)), s.celsius.map(warmth), s.clock.map(clock)].into_iter().flatten().collect::<Vec<_>>().join(", "),
+        Island::Gpu => s.gpu.as_ref().map_or(String::new(), |g| format!("{}, {}, {}", warmth(g.celsius), percent(g.load), clock(g.clock))),
         Island::Disk => s.disks.first().map_or(String::new(), |d| format!("{}: {} {}", d.letter, bytes(d.free), tr("free"))),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
@@ -136,7 +137,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
-        Island::Keyboard | Island::Speakers => Some((super::settings::island_name(i).into(), Act::Toggle(What::Widget(i)))),
+        Island::Gpu | Island::Keyboard | Island::Speakers => Some((super::settings::island_name(i).into(), Act::Toggle(What::Widget(i)))),
         Island::Status | Island::Apps => None,
     }
 }
@@ -150,6 +151,41 @@ fn on_bar(st: &State) -> impl Iterator<Item = (&smooth_core::usage::Plan, smooth
 pub fn percent(v: f32) -> String {
     format!("{}%", (v.clamp(0.0, 1.0) * 100.0).round() as u32)
 }
+/// Always Celsius: that is what the makers of the parts write their limits in.
+pub fn warmth(celsius: f32) -> String {
+    format!("{celsius:.0}°")
+}
+pub fn clock(mhz: f32) -> String {
+    if mhz < 1000.0 {
+        return format!("{mhz:.0} MHz");
+    }
+    let s = format!("{:.2} GHz", mhz / 1000.0);
+    if smooth_core::i18n::polish() {
+        s.replace('.', ",")
+    } else {
+        s
+    }
+}
+/// `high` is where a part starts to be warmer than it should be for long.
+pub fn warmth_color(c: &Palette, celsius: f32, high: f32) -> Color {
+    if celsius > high + 8.0 {
+        c.bad
+    } else if celsius > high {
+        c.warn
+    } else {
+        c.accent
+    }
+}
+/// What a processor and a graphics card may have under load.
+pub const CPU_HIGH: f32 = 82.0;
+pub const GPU_HIGH: f32 = 85.0;
+
+/// The newest `n` numbers, with nothing before the first.
+pub fn newest(q: &std::collections::VecDeque<f32>, n: usize, of: impl Fn(f32) -> f32) -> Vec<f32> {
+    let have = q.len().min(n);
+    std::iter::repeat_n(0.0, n - have).chain(q.iter().skip(q.len() - have).map(|v| of(*v))).collect()
+}
+
 pub fn load_color(c: &Palette, v: f32) -> Color {
     if v > 0.92 {
         c.bad
@@ -339,6 +375,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.icon(g::CPU, 15.0, c.dim);
             f.gap(7.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
+            if let Some(t) = st.stats.celsius {
+                f.gap(7.0);
+                f.sized(&warmth(t), "88°", 13.0, 600, if t > CPU_HIGH { warmth_color(&c, t, CPU_HIGH) } else { c.dim });
+            }
             f.gap(8.0);
             f.add(52.0, |ui, r| {
                 let mut h: Vec<f32> = st.cpu.iter().copied().collect();
@@ -347,6 +387,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
                 ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
             });
+        }
+        Island::Gpu => {
+            f.icon(g::GPU, 15.0, c.dim);
+            f.gap(7.0);
+            let Some(card) = &st.stats.gpu else {
+                f.text("–", 13.0, 600, c.dim);
+                f.gap(12.0);
+                return;
+            };
+            f.sized(&warmth(card.celsius), "88°", 13.0, 600, if card.celsius > GPU_HIGH { warmth_color(&c, card.celsius, GPU_HIGH) } else { c.text });
+            f.gap(8.0);
+            let v = card.load;
+            f.add(40.0, |ui, r| ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &newest(&st.past.gpu, 30, |v| v), 1.6, load_color(&c, v), true));
         }
         Island::Disk => {
             let d = st.stats.disks.first().cloned().unwrap_or_default();

@@ -442,7 +442,8 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::Keyboard, Island::Speakers];
+    cfg.bar.order =
+        vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Gpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::Keyboard, Island::Speakers];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.feeds.desk = "f75".into();
@@ -566,7 +567,36 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
     let disk = |letter, label: &str, free, total| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB };
-    st.stats = os::stats::Stats { cpu: 0.41, mem_used: 27 * GB, mem_total: 32 * GB, disks: vec![disk('C', "", 296, 953), disk('D', "Games", 120, 1862)], down: 1.4e6, up: 9.2e4 };
+    st.stats = os::stats::Stats {
+        cpu: 0.41,
+        clock: Some(4475.0),
+        celsius: Some(58.0),
+        gpu: Some(os::gpu::Gpu {
+            name: "AMD Radeon RX 6600 XT".into(),
+            load: 0.37,
+            busy: os::gpu::Engine::Drawing,
+            celsius: 61.0,
+            clock: 2310.0,
+            clock_max: 2382.0,
+            memory_clock: 1988.0,
+            fan: 1240,
+            power: 0.46,
+        }),
+        mem_used: 27 * GB,
+        mem_total: 32 * GB,
+        disks: vec![disk('C', "", 296, 953), disk('D', "Games", 120, 1862)],
+        down: 1.4e6,
+        up: 9.2e4,
+    };
+    for i in 0..60 {
+        let (wave, mut s) = ((i as f32 * 0.21).sin(), st.stats.clone());
+        s.celsius = Some(58.0 + 9.0 * wave);
+        s.clock = Some(4200.0 + 400.0 * wave);
+        if let Some(g) = &mut s.gpu {
+            (g.load, g.celsius, g.clock) = (0.4 + 0.3 * wave, 57.0 + 7.0 * wave, 1700.0 + 600.0 * wave);
+        }
+        st.past.add(&s);
+    }
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
     st.top = [("explorer", 0.12, 900), ("notepad", 0.06, 420), ("regedit", 0.02, 300), ("write", 0.01, 210), ("hh", 0.01, 120), ("splwow64", 0.0, 80)]

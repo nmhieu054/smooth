@@ -20,6 +20,10 @@ pub struct Disk {
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    /// MHz, and degrees Celsius if a program that knows them tells.
+    pub clock: Option<f32>,
+    pub celsius: Option<f32>,
+    pub gpu: Option<crate::gpu::Gpu>,
     pub mem_used: u64,
     pub mem_total: u64,
     pub disks: Vec<Disk>,
@@ -40,6 +44,11 @@ pub struct Sampler {
     net: Option<(u64, u64, Instant)>,
     per_process: std::collections::HashMap<u32, u64>,
     process_total: u64,
+    clock: Option<crate::heat::Clock>,
+    heat: crate::heat::Heat,
+    card: Option<crate::gpu::Card>,
+    /// Looks to skip until a card is searched again.
+    no_card: u32,
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -72,7 +81,41 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up }
+        let clock = match &mut self.clock {
+            Some(c) => c.sample(),
+            // It needs two looks, so nothing comes of the first.
+            none => {
+                *none = crate::heat::Clock::new();
+                None
+            }
+        };
+        Stats {
+            cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 },
+            clock,
+            celsius: self.heat.cpu(),
+            gpu: self.gpu(),
+            mem_used: m.ullTotalPhys - m.ullAvailPhys,
+            mem_total: m.ullTotalPhys,
+            disks: disks(),
+            down,
+            up,
+        }
+    }
+
+    fn gpu(&mut self) -> Option<crate::gpu::Gpu> {
+        if self.card.is_none() {
+            if self.no_card > 0 {
+                self.no_card -= 1;
+                return None;
+            }
+            self.card = crate::gpu::Card::find();
+            self.no_card = 15;
+        }
+        let now = self.card.as_mut()?.sample();
+        if now.is_none() {
+            self.card = None;
+        }
+        now
     }
 
     /// The hungriest programs, processes of one program added together.
