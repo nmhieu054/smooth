@@ -6,6 +6,7 @@ use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, Island};
+use smooth_core::corner;
 use smooth_core::date::{countdown, minutes, span, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, tr, weekday_short};
@@ -229,6 +230,44 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     }
 }
 
+/// One thing of the corner. `ears`: before it, who uses the microphone or the camera.
+fn status(f: &mut Flow, st: &State, name: &str, ears: bool) {
+    let c = f.c;
+    if ears && !st.in_use.microphone.is_empty() {
+        f.icon(g::MIC, 13.0, c.warn);
+        f.gap(7.0);
+    }
+    if ears && !st.in_use.camera.is_empty() {
+        f.icon(g::CAMERA, 13.0, c.good);
+        f.gap(7.0);
+    }
+    match (name, &st.weather, &st.battery) {
+        ("weather", Some(w), _) => {
+            f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+            f.gap(5.0);
+            f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+        }
+        ("network", ..) => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
+        ("sound", ..) => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
+        ("battery", _, Some(b)) => {
+            f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
+            f.gap(3.0);
+            f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
+        }
+        (corner::CLOCK, ..) => {
+            let day = Date::of(st.now);
+            f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+            f.gap(7.0);
+            f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+        }
+        _ => {
+            if let Some(i) = st.tray_at(name) {
+                f.add(18.0, |ui, r| ui.picture(&IconRef::File(format!("tray:{i}")), r.center(18.0, 18.0)));
+            }
+        }
+    }
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
@@ -237,52 +276,43 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Status => {
             f.gap(6.0);
-            let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
+            let row = st.corner();
+            // Whoever listens or watches is told of before the first thing that is always there.
+            let ears = row.iter().position(|n| matches!(*n, "network" | "sound" | "battery" | corner::CLOCK));
+            for (k, n) in row.iter().enumerate() {
+                let close = |o: Option<&&str>| if corner::is_icon(n) && o.is_some_and(|o| corner::is_icon(o)) { 4.0 } else { 9.0 };
+                let (before, after) = (close(k.checked_sub(1).and_then(|k| row.get(k))), close(row.get(k + 1)));
                 let from = f.x;
-                // The clickable area goes under what is drawn, so reserve it first.
-                f.gap(9.0);
-                draw(f);
-                f.gap(9.0);
+                if st.carried.as_deref() == Some(n) && f.ui.is_some() {
+                    let mut m = Flow { ui: None, sh: f.sh, c, x: 0.0, h: f.h };
+                    m.gap(before + after);
+                    status(&mut m, st, n, ears == Some(k));
+                    let r = rect(from, 5.0, m.x, f.h - 10.0);
+                    if let Some(ui) = &mut f.ui {
+                        ui.p.fill(r, 13.0, c.accent.alpha(0.3));
+                    }
+                }
+                f.gap(before);
+                status(f, st, n, ears == Some(k));
+                f.gap(after);
                 let r = rect(from, 4.0, f.x - from, f.h - 8.0);
                 if let Some(ui) = &mut f.ui {
-                    let s = ui.spot(r, label, 16.0, act);
-                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    let i = st.tray_at(n);
+                    let (label, detail, act) = match *n {
+                        "weather" => (tr("Weather").into(), st.weather.as_ref().map_or(String::new(), |w| degrees(st, w.temp)), Act::Toggle(What::Weather)),
+                        "network" => (tr("Network").into(), if st.net.name.is_empty() { tr("Not connected").into() } else { st.net.name.clone() }, Act::Toggle(What::Quick(Quick::Main))),
+                        "sound" => (tr("Volume").into(), percent(st.sound.volume), Act::Toggle(What::Quick(Quick::Main))),
+                        "battery" => (tr("Power").into(), st.battery.as_ref().map_or(String::new(), |b| format!("{}%", b.percent)), Act::Toggle(What::Quick(Quick::Main))),
+                        corner::CLOCK => (tr("Home").into(), smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now)), Act::Toggle(What::Home)),
+                        _ => (i.map_or(String::new(), |i| super::quick::tray_tip(&st.tray[i])), String::new(), i.map_or(Act::None, Act::Tray)),
+                    };
+                    let s = ui.spot(r, &label, 16.0, act);
+                    s.alt = i.map_or(Act::Open(What::Menu(Menu::Bar)), Act::TrayMenu);
+                    s.tip = i.map(|_| label);
                     s.detail = detail;
+                    s.drag = Some(n.to_string());
                 }
-            };
-            if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
-                    f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
-                });
             }
-            let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 13.0, c.warn);
-                    f.gap(7.0);
-                }
-                if !st.in_use.camera.is_empty() {
-                    f.icon(g::CAMERA, 13.0, c.good);
-                    f.gap(7.0);
-                }
-                f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
-                f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
-                if let Some(b) = &st.battery {
-                    f.gap(8.0);
-                    f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
-                    f.gap(3.0);
-                    f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
-                }
-            });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
-            });
             f.gap(6.0);
             return;
         }

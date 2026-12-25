@@ -3,10 +3,12 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::corner;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
 use smooth_core::stash::StashKind;
+use std::rc::Rc;
 
 struct Item {
     glyph: char,
@@ -108,7 +110,12 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
             i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
         ],
-        Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
+        Menu::Tray(pid, name) => {
+            let on = st.cfg.bar.status.contains(name);
+            let n = name.clone();
+            let turn = Act::Set(Rc::new(move |c| if on { corner::take(&mut c.bar.status, &n) } else { corner::put(&mut c.bar.status, &n, Some(corner::CLOCK)) }));
+            vec![i(if on { g::HIDE } else { g::PIN }, if on { "Ẩn khỏi thanh" } else { "Hiện trên thanh" }, turn), None, bad(g::STOP, tr("End task"), Act::EndProcess(*pid))]
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![

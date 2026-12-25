@@ -10,6 +10,7 @@ use crate::views::topic;
 use crate::win::{self, Button, Ev};
 use serde_json::json;
 use smooth_core::config::Island;
+use smooth_core::corner;
 use smooth_core::desk::{Music, GAIN};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
@@ -41,6 +42,8 @@ pub enum Grab {
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
+    /// Something of the corner, or an icon on its way there, and whether it was there before.
+    Corner(String, bool),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -130,7 +133,18 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
-                    (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && !self.cornered(*i) && self.shown.panel.is_none() => {
+                    (Slot::Bar(Island::Status), Some(key)) if far > ISLAND_DRAG && (self.cornered(Island::Status) || self.shown.panel.is_some()) => {
+                        let place = *place;
+                        self.hide_tip();
+                        self.squeeze(n, Slot::Bar(Island::Status), false);
+                        self.feel(n, Slot::Bar(Island::Status), place, None);
+                        // The panel has taken the place of the corner.
+                        self.close(false);
+                        let had = self.st.cfg.bar.status.contains(&key);
+                        self.grab = Grab::Corner(key, had);
+                        self.drag_corner(n, x, y);
+                    }
+                    (Slot::Bar(i), d) if (d.is_none() || *i == Island::Status) && far > ISLAND_DRAG && *i != Island::Pill && !self.cornered(*i) && self.shown.panel.is_none() => {
                         let i = *i;
                         let place = *place;
                         self.hide_tip();
@@ -164,6 +178,7 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
+            Grab::Corner(..) => self.drag_corner(n, x, y),
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -434,7 +449,7 @@ impl App {
                         let act = match (&spot.alt, slot) {
                             (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => match self.st.tray.get(*i).map(smooth_platform::tray::owner_pid) {
-                                Some(p) if !smooth_platform::wins::is_shell(p) => Act::Open(What::Menu(Menu::Tray(p))),
+                                Some(p) if !smooth_platform::wins::is_shell(p) => Act::Open(What::Menu(Menu::Tray(p, self.st.tray_names.get(*i).cloned().unwrap_or_default()))),
                                 _ => spot.alt,
                             },
                             _ => spot.alt,
@@ -454,6 +469,7 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::Corner(..) => self.drop_corner(),
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -477,6 +493,7 @@ impl App {
                 }
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
+            Grab::Corner(..) => self.drop_corner(),
             Grab::App(id, win) => {
                 if let Some(n) = self.index(win) {
                     self.drop_app(n, &id);
@@ -596,6 +613,28 @@ impl App {
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));
         }
+    }
+    /// Along the corner it takes a place there, away from it it is gone.
+    fn drag_corner(&mut self, n: usize, x: f32, y: f32) {
+        let Grab::Corner(name, had) = &self.grab else { return };
+        let (name, had) = (name.clone(), *had);
+        let Some(s) = self.screens[n].surface(Slot::Bar(Island::Status)) else { return };
+        let near = (y - s.rect.cy()).abs() < 46.0 && x > s.rect.x - 60.0;
+        // The first one to the right of the pointer comes after it.
+        let next = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone().filter(|d| *d != name)?, p.r.cx() + s.rect.x))).find(|p| p.1 > x).map(|p| p.0);
+        self.set(|c| if near { corner::put(&mut c.bar.status, &name, next.as_deref()) } else { corner::take(&mut c.bar.status, &name) });
+        self.shown.picker = None;
+        if !near && name != corner::CLOCK {
+            let (x, y) = util::cursor();
+            self.cursor_tip(if had { "Thả ra để ẩn" } else { "Kéo xuống cạnh đồng hồ để hiện" }.into(), x, y);
+        }
+        self.st.carried = Some(name);
+        self.dirty |= topic::CORNER | topic::VIEW;
+    }
+    fn drop_corner(&mut self) {
+        self.st.carried = None;
+        self.shown.picker = None;
+        self.dirty |= topic::CORNER | topic::VIEW;
     }
     /// It has its place in the corner, whatever the order says.
     fn cornered(&self, i: Island) -> bool {

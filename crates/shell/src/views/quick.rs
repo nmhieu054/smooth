@@ -11,7 +11,14 @@ const W: f32 = 384.0;
 const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
 
-fn tray(st: &State) -> Vec<usize> {
+pub fn tray_tip(t: &smooth_platform::tray::Icon) -> String {
+    if t.tip.is_empty() {
+        tr("App in the background").into()
+    } else {
+        t.tip.replace(['\r', '\n'], " ")
+    }
+}
+pub fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
@@ -194,10 +201,11 @@ fn main(ui: &mut Ui, mut a: Rect) {
             for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
                 let t = &st.tray[*i];
                 let q = r.center(38.0, 38.0);
-                let tip = if t.tip.is_empty() { tr("App in the background").to_string() } else { t.tip.replace(['\r', '\n'], " ") };
+                let tip = tray_tip(t);
                 let s = ui.spot(q, &tip, 11.0, Act::Tray(*i));
                 s.alt = Act::TrayMenu(*i);
                 s.tip = Some(tip);
+                s.drag = st.tray_names.get(*i).cloned();
                 ui.picture(&IconRef::File(format!("tray:{i}")), q.center(20.0, 20.0));
             }
         }

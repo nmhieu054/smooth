@@ -4,6 +4,7 @@ use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
+use smooth_core::corner;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{plural, tr};
 use smooth_core::release::Version;
@@ -243,6 +244,19 @@ fn rows(l: &mut List, p: Page) {
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed()) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
+            }
+            l.section("Cụm cạnh đồng hồ");
+            l.note("Kéo các icon trên thanh để đổi chỗ, kéo ra khỏi thanh để ẩn. Icon chạy nền thì kéo từ bảng cài đặt nhanh xuống.");
+            let own = [("weather", tr("Weather")), ("network", tr("Network")), ("sound", tr("Volume")), ("battery", tr("Power"))];
+            let mut all: Vec<(String, String)> = own.iter().filter(|o| o.0 != "battery" || st.battery.is_some()).map(|o| (o.0.into(), o.1.into())).collect();
+            all.extend(super::quick::tray(st).into_iter().filter_map(|i| Some((st.tray_names.get(i)?.clone(), super::quick::tray_tip(&st.tray[i])))));
+            // Those whose program is not running now.
+            let gone: Vec<_> = cfg.bar.status.iter().filter(|n| !all.iter().any(|a| a.0 == **n)).filter_map(|n| Some((n.clone(), corner::program(n)?.to_string()))).collect();
+            all.extend(gone);
+            for (n, title) in all {
+                let on = cfg.bar.status.contains(&n);
+                let sub = corner::program(&n).filter(|p| *p != title).unwrap_or("").to_string();
+                l.switch(&title, &sub, on, Act::Set(Rc::new(move |c| if on { corner::take(&mut c.bar.status, &n) } else { corner::put(&mut c.bar.status, &n, Some(corner::CLOCK)) })));
             }
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);

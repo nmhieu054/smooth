@@ -3,6 +3,7 @@ pub mod agents;
 pub mod calc;
 pub mod codes;
 pub mod config;
+pub mod corner;
 pub mod date;
 pub mod desk;
 pub mod edit;

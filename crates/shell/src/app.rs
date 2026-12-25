@@ -1699,9 +1699,14 @@ impl App {
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }
+    /// The icons of programs in the corner: many others change all the time, but nobody sees them.
+    fn in_corner(&self) -> Vec<(usize, tray::Icon)> {
+        self.st.corner().into_iter().filter_map(|n| self.st.tray_at(n)).map(|i| (i, self.st.tray[i].clone())).collect()
+    }
     fn tray(&mut self, e: tray::Event) {
         match e {
             tray::Event::Icons(v) => {
+                let was = self.in_corner();
                 let mut icons = self.st.icons.borrow_mut();
                 icons.retain(|k, _| !k.starts_with("tray:"));
                 for (i, t) in v.iter().enumerate() {
@@ -1709,8 +1714,13 @@ impl App {
                     icons.insert(format!("tray:{i}"), b);
                 }
                 drop(icons);
+                let programs: Vec<String> = v.iter().map(|t| util::process_path(tray::owner_pid(t)).map_or(String::new(), |p| util::file_stem(&p))).collect();
+                self.st.tray_names = smooth_core::corner::names(&programs);
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
+                if self.in_corner() != was {
+                    self.dirty |= topic::CORNER;
+                }
             }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();

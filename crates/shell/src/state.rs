@@ -68,7 +68,8 @@ pub enum Menu {
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
-    Tray(u32),
+    /// Also the name of the icon.
+    Tray(u32, String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -421,6 +422,10 @@ pub struct State {
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
     pub desk: Desk,
+    /// The names of the icons in `tray`, for the corner.
+    pub tray_names: Vec<String>,
+    /// What is being carried along the corner.
+    pub carried: Option<String>,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -448,6 +453,20 @@ pub struct State {
 }
 
 impl State {
+    /// Where in `tray` the icon of this name is, if it can be shown.
+    pub fn tray_at(&self, name: &str) -> Option<usize> {
+        let i = self.tray_names.iter().position(|n| n == name)?;
+        self.tray.get(i).filter(|t| !t.hidden && t.image.is_some()).map(|_| i)
+    }
+    /// What the corner shows now, from left to right.
+    pub fn corner(&self) -> Vec<&str> {
+        let there = |n: &str| match n {
+            "weather" => self.weather.is_some(),
+            "battery" => self.battery.is_some(),
+            n => smooth_core::corner::program(n).is_none() || self.tray_at(n).is_some(),
+        };
+        self.cfg.bar.status.iter().map(String::as_str).filter(|n| there(n)).collect()
+    }
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -503,6 +522,8 @@ impl State {
             found: Default::default(),
             github: vec![],
             desk: Desk::default(),
+            tray_names: vec![],
+            carried: None,
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],

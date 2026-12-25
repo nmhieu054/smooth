@@ -180,6 +180,8 @@ pub struct Bar {
     pub order: Vec<Island>,
     /// The clock and status sit in the right corner, the others stay in the middle.
     pub status_in_corner: bool,
+    /// What stands there, from left to right: see `corner`.
+    pub status: Vec<String>,
     pub all_screens: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
@@ -309,6 +311,7 @@ impl Default for Bar {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             status_in_corner: false,
+            status: crate::corner::OWN.map(String::from).into(),
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
@@ -402,6 +405,7 @@ impl Config {
         c
     }
     pub fn repair(&mut self) {
+        crate::corner::repair(&mut self.bar.status);
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
