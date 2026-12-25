@@ -215,12 +215,21 @@ pub fn speed(v: f64) -> String {
     format!("{}/s", bytes(v as u64))
 }
 
-fn gauge(f: &mut Flow, v: f32, glyph: char) {
+fn gauge(f: &mut Flow, v: f32, glyph: char, col: Color) {
     let c = f.c;
     f.add(24.0, |ui, r| {
         ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
-        ui.p.icon(glyph, r, 10.0, c.dim);
+        ui.p.icon(glyph, r, 10.0, col);
     });
+}
+/// How busy a part is, the same for all of them. How warm it is stands in its panel; here only its
+/// picture changes colour when it gets too warm.
+fn meter(f: &mut Flow, v: Option<f32>, glyph: char, warm: Option<(f32, f32)>) {
+    let c = f.c;
+    let col = warm.filter(|(t, high)| t > high).map_or(c.dim, |(t, high)| warmth_color(&c, t, high));
+    gauge(f, v.unwrap_or(0.0), glyph, col);
+    f.gap(8.0);
+    f.sized(&v.map_or("–".into(), percent), "88%", 13.0, 600, c.text);
 }
 
 pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
@@ -364,49 +373,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Memory => {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
-            gauge(f, v, g::MEMORY);
-            f.gap(8.0);
-            f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            f.gap(6.0);
-            f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            meter(f, Some(v), g::MEMORY, None);
         }
-        Island::Cpu => {
-            let v = st.stats.cpu;
-            f.icon(g::CPU, 15.0, c.dim);
-            f.gap(7.0);
-            f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            if let Some(t) = st.stats.celsius {
-                f.gap(7.0);
-                f.sized(&warmth(t), "88°", 13.0, 600, if t > CPU_HIGH { warmth_color(&c, t, CPU_HIGH) } else { c.dim });
-            }
-            f.gap(8.0);
-            f.add(52.0, |ui, r| {
-                let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-                while h.len() < 30 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
-            });
-        }
+        Island::Cpu => meter(f, Some(st.stats.cpu), g::CPU, st.stats.celsius.map(|t| (t, CPU_HIGH))),
         Island::Gpu => {
-            f.icon(g::GPU, 15.0, c.dim);
-            f.gap(7.0);
-            let Some(card) = &st.stats.gpu else {
-                f.text("–", 13.0, 600, c.dim);
-                f.gap(12.0);
-                return;
-            };
-            let v = card.load;
-            f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            f.gap(7.0);
-            f.sized(&warmth(card.celsius), "88°", 13.0, 600, if card.celsius > GPU_HIGH { warmth_color(&c, card.celsius, GPU_HIGH) } else { c.dim });
-            f.gap(8.0);
-            f.add(40.0, |ui, r| ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &newest(&st.past.gpu, 30, |v| v), 1.6, load_color(&c, v), true));
+            let card = st.stats.gpu.as_ref();
+            meter(f, card.map(|g| g.load), g::GPU, card.map(|g| (g.celsius, GPU_HIGH)));
         }
         Island::Disk => {
             let d = st.stats.disks.first().cloned().unwrap_or_default();
             let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
-            gauge(f, v, g::DISK);
+            gauge(f, v, g::DISK, c.dim);
             f.gap(8.0);
             f.text(&bytes(d.free), 13.0, 600, c.text);
             f.gap(5.0);
