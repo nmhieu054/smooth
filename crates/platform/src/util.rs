@@ -167,6 +167,8 @@ pub struct Monitor {
     pub w: i32,
     pub h: i32,
     pub scale: f32,
+    /// The scale at which things look as large as on the main screen.
+    pub even: f32,
     pub primary: bool,
 }
 pub fn monitors() -> Vec<Monitor> {
@@ -187,6 +189,7 @@ pub fn monitors() -> Vec<Monitor> {
                     w: r.right - r.left,
                     h: r.bottom - r.top,
                     scale: dx as f32 / 96.0,
+                    even: dx as f32 / 96.0,
                     primary: i.monitorInfo.dwFlags & 1 != 0,
                 });
             }
@@ -198,6 +201,16 @@ pub fn monitors() -> Vec<Monitor> {
         let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut v as *mut _ as isize));
     }
     v.sort_by_key(|m| (!m.primary, m.x, m.y));
+    let dots = |m: &Monitor| {
+        let (mut dx, mut dy) = (0, 0);
+        let known = unsafe { GetDpiForMonitor(HMONITOR(m.id as _), MDT_RAW_DPI, &mut dx, &mut dy) }.is_ok();
+        (m.scale, if known { dx as f32 } else { 0.0 })
+    };
+    if let Some(main) = v.first().map(dots) {
+        for m in &mut v {
+            m.even = smooth_core::layout::same_size(dots(m), main);
+        }
+    }
     v
 }
 pub fn cursor() -> (i32, i32) {

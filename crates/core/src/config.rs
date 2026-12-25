@@ -127,6 +127,8 @@ pub struct General {
     pub language: Lang,
     pub name: String,
     pub size: Size,
+    /// On every screen as large to the eye as on the main one, whatever its pixels.
+    pub same_size: bool,
     pub replace_taskbar: bool,
     pub win_key: bool,
     pub alt_tab: bool,
@@ -253,6 +255,7 @@ impl Default for General {
             language: Lang::Auto,
             name: String::new(),
             size: Size::Normal,
+            same_size: false,
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
@@ -426,6 +429,13 @@ mod tests {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    #[test]
+    fn older_files_keep_their_look() {
+        let c = Config::parse("[general]\nsize = \"large\"\n[bar]\nedge = \"top\"\n");
+        assert!(!c.general.same_size);
+        let c = Config::parse("[general]\nsame_size = true\n");
+        assert!(c.general.same_size);
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

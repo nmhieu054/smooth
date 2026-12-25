@@ -53,6 +53,15 @@ pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, w
     out
 }
 
+/// The scale at which things look as large as on the main screen. Each screen comes with the scale
+/// Windows gives it and its real dots per inch, 0 where nobody knows. Never far from what Windows says.
+pub fn same_size((scale, dpi): (f32, f32), main: (f32, f32)) -> f32 {
+    if dpi <= 0.0 || main.1 <= 0.0 {
+        return scale;
+    }
+    (main.0 * dpi / main.1).clamp(scale * 0.6, scale * 1.5)
+}
+
 /// How many apps fit. With overflow one slot goes to the "more" button.
 pub fn fit_apps(count: usize, slot: f32, pad: f32, room: f32) -> usize {
     let slots = ((room - pad) / slot).floor().max(1.0) as usize;
@@ -134,6 +143,17 @@ mod tests {
         assert_eq!(p[0], Placed { kind: 's', x: 8.0, w: 400.0 });
         assert!(even(&p) && p.last().unwrap().x + p.last().unwrap().w <= 992.0);
         assert_eq!(p.iter().map(|p| p.kind).collect::<String>(), "spa", "the outermost gives way");
+    }
+    #[test]
+    fn screens_look_alike() {
+        let main = (1.0, 108.0);
+        assert_eq!(same_size(main, main), 1.0);
+        assert_eq!(same_size((1.0, 81.0), main), 0.75);
+        // A dense laptop and a plain screen beside it.
+        assert!((same_size((1.0, 108.0), (2.5, 282.0)) - 0.957).abs() < 1e-3);
+        // Nobody knows how large it is, or it is a television across the room.
+        assert_eq!((same_size((1.25, 0.0), main), same_size((1.25, 81.0), (1.0, 0.0))), (1.25, 1.25));
+        assert_eq!((same_size((1.0, 20.0), main), same_size((1.0, 400.0), main)), (0.6, 1.5));
     }
     #[test]
     fn overflow_keeps_room_for_more() {
