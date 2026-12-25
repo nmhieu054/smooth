@@ -50,8 +50,7 @@ impl GlassStyle {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
-        // Through clear glass its own shadow would be seen.
-        let hollow = matches!(backdrop, Backdrop::Clear(_));
+        let hollow = matches!(backdrop, Backdrop::Clear(_)).then_some(scale);
         let px = shadow_pixels(n, reach, corner, strength, hollow);
         let layer = gfx.layer()?;
         layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
@@ -85,7 +84,9 @@ fn dark_glass(c: &Compositor) -> Result<CompositionEffectBrush> {
     dimmed().or_else(|_| live(c, SATURATION))
 }
 
-fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, hollow: bool) -> Vec<u8> {
+/// `hollow`, with the scale: for clear glass, through which its own shadow would be seen. It still goes
+/// a little way under the edge, or a gap shows wherever the glass is rounder than the shadow.
+fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, hollow: Option<f32>) -> Vec<u8> {
     let half = n as f32 / 2.0;
     let edge = half - reach;
     let mut out = Vec::with_capacity((n * n * 4) as usize);
@@ -97,7 +98,7 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, hollow: bool) -
             // A wide soft fall-off plus a tight contact shadow.
             let soft = (1.0 - (d / reach + 0.12).clamp(0.0, 1.0)).powi(3) * 0.62;
             let tight = (1.0 - (d / (reach * 0.22)).clamp(0.0, 1.0)).powi(2) * 0.30;
-            let a = ((soft + tight) * strength).clamp(0.0, 1.0) * if hollow { (d + 0.5).clamp(0.0, 1.0) * 0.6 } else { 1.0 };
+            let a = ((soft + tight) * strength).clamp(0.0, 1.0) * hollow.map_or(1.0, |s| (d / s / 10.0 + 1.4).clamp(0.0, 1.0) * 0.45);
             out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
         }
     }
@@ -136,8 +137,10 @@ pub struct Glass {
     frost: RefCell<Option<SpriteVisual>>,
 }
 
-/// Bands along the edge, laid over each other: how wide in units of the interface, how bright.
-const SHINE: [(f32, f32); 4] = [(3.0, 0.34), (8.0, 0.10), (16.0, 0.06), (28.0, 0.035)];
+/// Bands along the edge, laid over each other: how wide in units of the interface. Each is so faint
+/// that no step can be seen between them.
+const SHINE: [f32; 7] = [2.0, 4.0, 7.0, 10.0, 14.0, 18.0, 23.0];
+const SHINE_EACH: f32 = 0.012;
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
 impl Glass {
@@ -285,9 +288,12 @@ impl Glass {
 
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.rim))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
+        // On clear glass light comes in at the upper left and leaves at the lower right.
+        rim.SetEndPoint(Vector2 { X: if clear.is_some() { 1.0 } else { 0.0 }, Y: 1.0 })?;
+        let stops: &[(f32, f32)] = if clear.is_some() { &[(0.0, 1.0), (0.4, 0.35), (0.7, 0.3), (1.0, 0.65)] } else { &[(0.0, 1.0), (1.0, 0.3)] };
+        for &(at, part) in stops {
+            rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(p.rim.alpha(p.rim.a * part)))?)?;
+        }
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
         self.shadow.SetBrush(&s.shadow)?;
@@ -299,16 +305,11 @@ impl Glass {
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
-    /// Light comes from the upper left and leaves at the lower right.
+    /// The edge glows a little towards the inside.
     fn shine(&self, scale: f32) -> Result<()> {
         let c = &self.gfx.compositor;
-        for (i, (wide, bright)) in SHINE.into_iter().enumerate() {
-            let b = c.CreateLinearGradientBrush()?;
-            b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-            b.SetEndPoint(Vector2 { X: 1.0, Y: 1.0 })?;
-            for (at, part) in [(0.0, 1.0), (0.35, 0.25), (0.65, 0.2), (1.0, 0.75)] {
-                b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(Color::WHITE.alpha(bright * part)))?)?;
-            }
+        for (i, wide) in SHINE.into_iter().enumerate() {
+            let b = c.CreateColorBrushWithColor(ui_color(Color::WHITE.alpha(SHINE_EACH)))?;
             let shape = self.shine.Shapes()?.GetAt(i as u32)?.cast::<CompositionSpriteShape>()?;
             shape.SetStrokeThickness(wide * scale)?;
             shape.SetStrokeBrush(&b)?;

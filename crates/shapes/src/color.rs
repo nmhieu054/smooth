@@ -154,7 +154,7 @@ impl Palette {
         let tint = (self.tint.0.alpha(0.22 + 0.44 * b), self.tint.1.alpha(0.26 + 0.46 * b));
         if self.dark {
             let w = |a| Color::WHITE.alpha(a);
-            Self { tint, dim: w(0.84), faint: w(0.66), card: w(0.10), well: w(0.09), track: w(0.19), rim: w(0.55), ..self }
+            Self { tint, dim: w(0.84), faint: w(0.66), card: w(0.10), well: w(0.09), track: w(0.19), rim: w(0.42), ..self }
         } else {
             let k = |a| Color::BLACK.alpha(a);
             Self { tint: (self.tint.0.alpha(0.54 + 0.36 * b), self.tint.1.alpha(0.58 + 0.36 * b)), dim: k(0.72), faint: k(0.56), rim: Color::WHITE.alpha(0.9), ..self }
