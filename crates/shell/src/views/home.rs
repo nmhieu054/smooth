@@ -113,7 +113,15 @@ pub fn draw(ui: &mut Ui) {
         let top = a.cut_top(36.0);
         match &items[..] {
             // Nothing to choose between, so it is only a heading.
-            [(name, ..)] => ui.text(name, top.inset(4.0, 0.0), 14.0, 600, c.text),
+            [(name, ..)] => {
+                let mut top = top.inset(4.0, 0.0);
+                if on == Tab::Notes && !st.notes.is_empty() {
+                    let clear = tr("Clear everything");
+                    let w = ui.p.measure(clear, 13.0, 600) + 24.0;
+                    ui.button(top.cut_right(w).center(w, 28.0), None, clear, Kind::Normal, Act::NotesClear);
+                }
+                ui.text(name, top, 14.0, 600, c.text)
+            }
             _ => ui.segments(top, &items),
         }
         a.cut_top(10.0);
@@ -136,7 +144,7 @@ pub fn draw(ui: &mut Ui) {
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
             }
         } else {
-            let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
+            let extra = if on == Tab::Todo || clears_above(st) { 0.0 } else { 34.0 };
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
         }
     }
@@ -241,6 +249,10 @@ fn timer(ui: &mut Ui, r: Rect) {
     ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
 }
 
+/// Notifications on their own have the button beside their heading.
+fn clears_above(st: &State) -> bool {
+    tabs(st) == [Tab::Notes]
+}
 fn rows(st: &State, t: Tab) -> usize {
     match t {
         Tab::Stash => st.stash.items.len(),
@@ -333,7 +345,9 @@ pub fn body(ui: &mut Ui) {
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
-            ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            if !clears_above(st) {
+                ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            }
         }
     }
 }
