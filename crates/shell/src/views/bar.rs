@@ -216,11 +216,20 @@ pub fn speed(v: f64) -> String {
 }
 
 fn gauge(f: &mut Flow, v: f32, glyph: char, col: Color) {
+    let line = load_color(&f.c, v);
+    ring(f, v, glyph, col, line);
+}
+fn ring(f: &mut Flow, v: f32, glyph: char, col: Color, line: Color) {
     let c = f.c;
     f.add(24.0, |ui, r| {
-        ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
+        ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, line, c.track);
         ui.p.icon(glyph, r, 10.0, col);
     });
+}
+/// How full the ring of a speed is: from 10 KB/s to 100 MB/s, a quarter for ten times as much. As a
+/// share of what the connection could do it would always look empty.
+fn busy(speed: f64) -> f32 {
+    ((speed.max(1.0) / 1e4).log10() / 4.0).clamp(0.0, 1.0) as f32
 }
 /// How busy a part is, the same for all of them. How warm it is stands in its panel; here only its
 /// picture changes colour when it gets too warm.
@@ -390,12 +399,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text(tr("free"), 12.5, 400, c.dim);
         }
         Island::Network => {
-            for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
-                f.text(&glyph.to_string(), 13.0, 600, c.accent);
-                f.gap(4.0);
-                f.sized(&speed(v), "88.8 MB/s", 12.5, 400, c.text);
-                f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
-            }
+            // One number, of the way that has more to do; both are in the panel.
+            let (arrow, v) = if st.stats.up > st.stats.down { ("↑", st.stats.up) } else { ("↓", st.stats.down) };
+            ring(f, busy(v), g::GLOBE, c.dim, c.accent);
+            f.gap(8.0);
+            // As wide for a small number as for a large one, with the arrow right behind it.
+            let (text, wide) = (speed(v), |s: &str, size, weight| f.sh.measure(s, size, weight, None).0.ceil() + 1.0);
+            let (w, tip) = (wide(&text, 13.0, 600), wide("↓", 12.5, 400));
+            f.add(w.max(wide("888 KB/s", 13.0, 600)) + 4.0 + tip, |ui, r| {
+                ui.text(&text, rect(r.x, r.y, w, r.h), 13.0, 600, c.text);
+                ui.text(arrow, rect(r.x + w + 4.0, r.y, tip, r.h), 12.5, 400, c.dim);
+            });
         }
         Island::Ai => {
             let mut any = false;
