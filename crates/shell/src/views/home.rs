@@ -10,7 +10,8 @@ use smooth_core::{rect, Rect};
 
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
-const LIST: f32 = 186.0;
+/// Room for three notifications at least, and for seven where the screen is high enough.
+const LIST: (f32, f32) = (186.0, 434.0);
 /// The size of the panel with nothing but what is playing.
 pub const MUSIC: (f32, f32) = (W, 136.0);
 
@@ -40,7 +41,8 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
-pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+/// Everything besides the list.
+fn rest(st: &State) -> f32 {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
@@ -50,12 +52,20 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         y += 52.0 + 10.0;
     }
     if tab(st).is_some() {
-        y += 36.0 + 10.0 + LIST + 10.0;
+        y += 36.0 + 10.0 + 10.0;
     }
     if h.calendar {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
-    (W, y.min(ctx.h - 24.0))
+    y
+}
+
+fn list_height(st: &State, ctx: Ctx) -> f32 {
+    (ctx.h - 24.0 - rest(st)).clamp(LIST.0, LIST.1)
+}
+pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let list = tab(st).map_or(0.0, |_| list_height(st, ctx));
+    (W, (rest(st) + list).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -100,9 +110,14 @@ pub fn draw(ui: &mut Ui) {
                 (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
             })
             .collect();
-        ui.segments(a.cut_top(36.0), &items);
+        let top = a.cut_top(36.0);
+        match &items[..] {
+            // Nothing to choose between, so it is only a heading.
+            [(name, ..)] => ui.text(name, top.inset(4.0, 0.0), 14.0, 600, c.text),
+            _ => ui.segments(top, &items),
+        }
         a.cut_top(10.0);
-        let mut list = a.cut_top(LIST);
+        let mut list = a.cut_top(list_height(st, ui.ctx));
         a.cut_top(10.0);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
