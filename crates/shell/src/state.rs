@@ -375,6 +375,8 @@ pub struct Past {
     pub gpu_celsius: VecDeque<f32>,
     pub gpu_clock: VecDeque<f32>,
     pub memory: VecDeque<f32>,
+    /// Milliseconds; what got lost took as long as anybody waits.
+    pub ping: VecDeque<f32>,
     pub cached: VecDeque<f32>,
     pub committed: VecDeque<f32>,
     /// The busiest drive, and what all of them read and write.
@@ -386,6 +388,12 @@ pub struct Past {
     pub gpu_hottest: f32,
 }
 impl Past {
+    pub fn echo(&mut self, e: &os::ping::Echo) {
+        self.ping.push_back(e.internet.unwrap_or(os::ping::LOST) as f32);
+        while self.ping.len() > 60 {
+            self.ping.pop_front();
+        }
+    }
     pub fn add(&mut self, s: &os::stats::Stats) {
         let put = |q: &mut VecDeque<f32>, v: Option<f32>| match v {
             Some(v) => {
@@ -452,6 +460,7 @@ pub struct State {
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
     pub past: Past,
+    pub echo: os::ping::Echo,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -567,6 +576,7 @@ impl State {
             stats: Default::default(),
             cpu: Default::default(),
             past: Default::default(),
+            echo: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],

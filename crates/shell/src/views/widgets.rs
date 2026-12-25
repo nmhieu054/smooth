@@ -15,6 +15,7 @@ const PAD: f32 = 18.0;
 const TOP: usize = 6;
 /// A card with a number and its chart.
 const TRACE: f32 = 92.0;
+const FACT: f32 = 28.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -31,7 +32,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 34.0 + TOP as f32 * 38.0),
             Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Gpu => (340.0, if st.stats.gpu.is_some() { PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 56.0 } else { 150.0 }),
-            Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
+            Island::Network => (340.0, PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 28.0 + connection(st).len() as f32 * FACT),
             Island::Disk => (340.0, (PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 28.0 + st.stats.disks.len().max(1) as f32 * 66.0 + 40.0).min(max)),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
@@ -134,23 +135,36 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
-            let r = a.cut_top(138.0);
+            let line = |of: fn(&(f32, f32)) -> f32| {
+                let h: std::collections::VecDeque<f32> = st.traffic.iter().map(of).collect();
+                // Below this it is as good as nothing.
+                let most = h.iter().copied().fold(64.0 * 1024.0, f32::max);
+                newest(&h, 60, |v| v / most)
+            };
+            first(ui, &mut a, &speed(st.stats.down), 20.0, tr("Download"), &line(|t| t.0), c.accent);
+            let two = a.cut_top(TRACE).columns(2, 10.0);
             a.cut_top(12.0);
-            ui.card(r);
-            let peak = st.traffic.iter().flat_map(|t| [t.0, t.1]).fold(64.0 * 1024.0, f32::max);
-            for (k, col) in [(0, c.accent), (1, c.good)] {
-                let mut h: Vec<f32> = st.traffic.iter().map(|t| if k == 0 { t.0 } else { t.1 } / peak).collect();
-                while h.len() < 60 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(r.inset(12.0, 16.0), &h, 2.0, col, k == 0);
-            }
-            ui.right(&speed(peak as f64), rect(r.x, r.y + 5.0, r.w - 10.0, 14.0), 10.5, 400, c.faint);
-            for (r, (l, v, col)) in a.columns(2, 10.0).into_iter().zip([(tr("Download"), st.stats.down, c.accent), (tr("Upload"), st.stats.up, c.good)]) {
-                ui.card(r);
-                ui.p.circle(r.x + 17.0, r.y + 21.0, 4.0, col);
-                ui.text(l, rect(r.x + 28.0, r.y + 11.0, r.w - 34.0, 18.0), 12.0, 400, c.dim);
-                ui.text(&speed(v), rect(r.x + 14.0, r.y + 31.0, r.w - 20.0, 22.0), 15.0, 600, c.text);
+            trace(ui, two[0], tr("Upload"), &speed(st.stats.up), "", &line(|t| t.1), c.accent);
+            let e = &st.echo;
+            let limit = smooth_platform::ping::LOST as f32;
+            let (lost, heard): (Vec<f32>, Vec<f32>) = st.past.ping.iter().partition(|v| **v >= limit);
+            let most = heard.iter().copied().fold(0.0, f32::max);
+            let note = match (lost.len(), heard.len()) {
+                (_, 0) => String::new(),
+                (0, _) => format!("max {most:.0}"),
+                (n, m) => format!("{:.0}% lost", (n as f32 / (n + m) as f32 * 100.0).max(1.0)),
+            };
+            let col = match e.internet {
+                Some(..80) => c.accent,
+                Some(..150) => c.warn,
+                _ => c.bad,
+            };
+            trace(ui, two[1], "Ping", &e.internet.map_or("–".into(), |v| format!("{v} ms")), &note, &newest(&st.past.ping, 60, |v| v / most.max(50.0)), col);
+            ui.text("Connection", a.cut_top(28.0), 12.5, 600, c.dim);
+            for (l, v) in connection(st) {
+                let mut r = a.cut_top(FACT);
+                ui.right(&v, r.cut_right(180.0), 12.5, 600, c.text);
+                ui.text(l, r, 13.0, 400, c.text);
             }
         }
         Island::Disk => {
@@ -252,15 +266,36 @@ fn speed_of(ui: &mut Ui, r: Rect, now: f32, past: &std::collections::VecDeque<f3
 
 /// The first thing in a panel: how busy the part is, and was.
 fn load(ui: &mut Ui, a: &mut Rect, v: f32, what: &str, past: &std::collections::VecDeque<f32>) {
+    let col = load_color(&ui.c, v);
+    first(ui, a, &percent(v), 26.0, what, &newest(past, 60, |v| v), col);
+}
+fn first(ui: &mut Ui, a: &mut Rect, value: &str, size: f32, what: &str, line: &[f32], col: Color) {
     let c = ui.c;
     let r = a.cut_top(80.0);
     a.cut_top(12.0);
     ui.card(r);
     let mut r = r.inset(14.0, 12.0);
-    let q = r.cut_left(90.0);
-    ui.text(&percent(v), rect(q.x, q.y - 1.0, q.w, 32.0), 26.0, 600, c.text);
+    let q = r.cut_left(if size < 26.0 { 112.0 } else { 90.0 });
+    ui.text(value, rect(q.x, q.y - 1.0, q.w, 32.0), size, 600, c.text);
     ui.text(what, rect(q.x, q.y + 35.0, q.w, 16.0), 11.5, 400, c.dim);
-    ui.p.chart(r, &newest(past, 60, |v| v), 2.0, load_color(&c, v), true);
+    ui.p.chart(r, line, 2.0, col, true);
+}
+/// What there is to say about the connection.
+fn connection(st: &State) -> Vec<(&'static str, String)> {
+    let (s, e) = (&st.stats, &st.echo);
+    let mut out = vec![];
+    if st.net.wireless {
+        out.push(("Wi-Fi signal", e.signal.map_or_else(|| format!("{} / 4", st.net.bars), |s| format!("{s}%"))));
+    }
+    if s.link > 0 {
+        let m = s.link as f64 / 1e6;
+        out.push(("Link speed", if m < 1000.0 { format!("{m:.0} Mbps") } else { format!("{:.1} Gbps", m / 1000.0) }));
+    }
+    out.push(("Ping to router", e.router.map_or("–".into(), |v| if v == 0 { "< 1 ms".into() } else { format!("{v} ms") })));
+    out.push(("IP address", e.address.map_or("–".into(), |a| a.to_string())));
+    out.push(("Received", bytes(s.received)));
+    out.push(("Sent", bytes(s.sent)));
+    out
 }
 
 /// Small loads with a digit after the point, or everything would be 0%.

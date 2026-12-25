@@ -121,6 +121,7 @@ pub struct Services {
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
     pub stats: Sender<Option<bool>>,
+    pub echo: Sender<()>,
     pub clips: Sender<()>,
     /// To the keyboard and to the speakers: neither waits for the other.
     pub desk: [Sender<(String, serde_json::Value)>; 2],
@@ -247,6 +248,7 @@ impl App {
             notes: notify::start(link.post(Msg::Notes)),
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
+            echo: jobs::echo(&link),
             clips: jobs::clips(&link),
             desk: [(); 2].map(|_| crate::desk::start(link.post(Msg::Desk))),
             loader: Loader::new(&link),
@@ -547,6 +549,10 @@ impl App {
                     _ => None,
                 };
                 let _ = self.to.stats.send(top);
+                // Only while somebody looks at it.
+                if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Widget(Island::Network)) {
+                    let _ = self.to.echo.send(());
+                }
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -939,6 +945,11 @@ impl App {
                 if let Some(t) = top {
                     st.top = t;
                 }
+                self.dirty |= topic::STATS;
+            }
+            Msg::Echo(e) => {
+                st.past.echo(&e);
+                st.echo = e;
                 self.dirty |= topic::STATS;
             }
             Msg::Copied(c) => self.copied(c),

@@ -33,6 +33,7 @@ pub enum Msg {
     Tray(os::tray::Event),
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
+    Echo(os::ping::Echo),
     Copied(Copied),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
@@ -205,6 +206,19 @@ pub fn stats(link: &Link) -> Sender<Option<bool>> {
             }
             let now = s.sample();
             link.send(Msg::Stats(now, top.map(|m| s.top(6, m))));
+        }
+    });
+    tx
+}
+
+/// Asks the internet how far away it is, once per call. It may take a second, so it has its own thread.
+pub fn echo(link: &Link) -> Sender<()> {
+    let (tx, rx) = channel::<()>();
+    let link = link.clone();
+    thread("echo", move || {
+        while rx.recv().is_ok() {
+            while rx.try_recv().is_ok() {}
+            link.send(Msg::Echo(os::ping::echo()));
         }
     });
     tx

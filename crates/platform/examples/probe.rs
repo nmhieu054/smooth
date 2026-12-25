@@ -75,6 +75,10 @@ fn main() {
                 let _ = tx.send(power::Cmd::Refresh);
                 wait(2500);
             }
+            "ping" => {
+                let t = Instant::now();
+                println!("{:?} in {:?}", ping::echo(), t.elapsed());
+            }
             "stats" => {
                 let mut s = stats::Sampler::default();
                 s.sample();

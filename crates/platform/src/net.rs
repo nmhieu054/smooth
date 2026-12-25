@@ -77,6 +77,21 @@ fn status(n: &mut Net) {
     n.bars = p.GetSignalBars().and_then(|b| b.Value()).unwrap_or(4).min(4);
 }
 
+/// How well the connected network is heard, 0–100. `None`: no Wi-Fi, or Windows does not say.
+pub fn signal() -> Option<u32> {
+    let w = Wlan::open()?;
+    let (mut n, mut p) = (0u32, std::ptr::null_mut());
+    unsafe {
+        if WlanQueryInterface(w.handle, &w.interface, wlan_intf_opcode_current_connection, None, &mut n, &mut p, None) != 0 || p.is_null() {
+            return None;
+        }
+        let a = &*(p as *const WLAN_CONNECTION_ATTRIBUTES);
+        let s = (n as usize >= size_of::<WLAN_CONNECTION_ATTRIBUTES>() && a.isState == wlan_interface_state_connected).then_some(a.wlanAssociationAttributes.wlanSignalQuality);
+        WlanFreeMemory(p);
+        s
+    }
+}
+
 struct Wlan {
     handle: HANDLE,
     interface: GUID,

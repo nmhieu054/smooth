@@ -37,6 +37,11 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// Bytes since the connection came up, mostly since Windows started.
+    pub received: u64,
+    pub sent: u64,
+    /// Bits per second the connection could do.
+    pub link: u64,
 }
 impl Stats {
     pub fn busiest(&self) -> Option<&crate::drives::Drive> {
@@ -94,7 +99,7 @@ impl Sampler {
         let pages = |n: usize| (n * p.PageSize) as u64;
         let disks = disks();
         let letters: Vec<char> = disks.iter().map(|d| d.letter).collect();
-        let (rx, tx) = traffic();
+        let (rx, tx, link) = traffic();
         let now = Instant::now();
         let (mut down, mut up) = (0.0, 0.0);
         if let Some((r0, t0, at)) = self.net {
@@ -125,6 +130,9 @@ impl Sampler {
             drives: self.drives.sample(&letters),
             down,
             up,
+            received: rx,
+            sent: tx,
+            link,
         }
     }
 
@@ -193,18 +201,18 @@ impl Sampler {
     }
 }
 
-fn traffic() -> (u64, u64) {
+fn traffic() -> (u64, u64, u64) {
     unsafe {
         // Only the interface that leads to the internet; virtual ones would count twice.
         let mut i = 0u32;
         if GetBestInterface(u32::from_le_bytes([1, 1, 1, 1]), &mut i) != 0 {
-            return (0, 0);
+            return (0, 0, 0);
         }
         let mut row = MIB_IF_ROW2 { InterfaceIndex: i, ..Default::default() };
         if GetIfEntry2(&mut row).is_err() {
-            return (0, 0);
+            return (0, 0, 0);
         }
-        (row.InOctets, row.OutOctets)
+        (row.InOctets, row.OutOctets, row.ReceiveLinkSpeed)
     }
 }
 
