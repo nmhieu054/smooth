@@ -53,6 +53,21 @@ pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, w
     out
 }
 
+/// A row that has to end at `end` moves over as far as it must. If it is too long, those furthest
+/// from `keep` are left out.
+pub fn before<K: Copy + PartialEq>(row: &[Placed<K>], keep: K, end: f32, margin: f32) -> Vec<Placed<K>> {
+    let mut row = row;
+    let long = |r: &[Placed<K>]| r.last().map_or(0.0, |p| p.x + p.w - r[0].x);
+    // Rounding must not cost an island.
+    while row.len() > 1 && long(row) > end - margin + 0.5 {
+        let at = row.iter().position(|p| p.kind == keep).unwrap_or(0);
+        row = if at > row.len() - 1 - at { &row[1..] } else { &row[..row.len() - 1] };
+    }
+    let Some(first) = row.first() else { return vec![] };
+    let by = first.x.min((end - long(row)).round()).max(margin) - first.x;
+    row.iter().map(|p| Placed { x: p.x + by, ..*p }).collect()
+}
+
 /// The scale at which things look as large as on the main screen. Each screen comes with the scale
 /// Windows gives it and its real dots per inch, 0 where nobody knows. Never far from what Windows says.
 pub fn same_size((scale, dpi): (f32, f32), main: (f32, f32)) -> f32 {
@@ -143,6 +158,18 @@ mod tests {
         assert_eq!(p[0], Placed { kind: 's', x: 8.0, w: 400.0 });
         assert!(even(&p) && p.last().unwrap().x + p.last().unwrap().w <= 992.0);
         assert_eq!(p.iter().map(|p| p.kind).collect::<String>(), "spa", "the outermost gives way");
+    }
+    #[test]
+    fn a_row_moves_out_of_the_way() {
+        let r = row(&[it('w', 100.0), it('p', 200.0), it('a', 300.0)], 1000.0, 8.0);
+        assert_eq!(before(&r, 'p', 900.0, 8.0), r, "nobody moves without need");
+        let p = before(&r, 'p', 700.0, 8.0);
+        assert!(even(&p) && p.len() == 3 && p[2].x + p[2].w == 700.0, "{p:?}");
+        for (keep, left) in [('w', "wp"), ('p', "wp"), ('a', "pa")] {
+            let p = before(&r, keep, 560.0, 8.0);
+            assert_eq!(p.iter().map(|p| p.kind).collect::<String>(), left);
+            assert!(even(&p) && p[0].x >= 8.0 && p[1].x + p[1].w <= 560.0, "{p:?}");
+        }
     }
     #[test]
     fn screens_look_alike() {

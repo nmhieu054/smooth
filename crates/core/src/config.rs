@@ -163,6 +163,8 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// The clock and status sit in the right corner, the others stay in the middle.
+    pub status_in_corner: bool,
     pub all_screens: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
@@ -289,6 +291,7 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            status_in_corner: false,
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
@@ -433,9 +436,9 @@ mod tests {
     #[test]
     fn older_files_keep_their_look() {
         let c = Config::parse("[general]\nsize = \"large\"\n[bar]\nedge = \"top\"\n");
-        assert!(!c.general.same_size);
-        let c = Config::parse("[general]\nsame_size = true\n");
-        assert!(c.general.same_size);
+        assert!(!c.general.same_size && !c.bar.status_in_corner);
+        let c = Config::parse("[general]\nsame_size = true\n[bar]\nstatus_in_corner = true\n");
+        assert!(c.general.same_size && c.bar.status_in_corner);
     }
     #[test]
     fn limits_count_down_unless_told_otherwise() {

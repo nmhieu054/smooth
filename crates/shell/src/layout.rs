@@ -4,7 +4,7 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
-use smooth_core::layout::{fit_apps, grow, row, Item, Placed};
+use smooth_core::layout::{before, fit_apps, grow, row, Item, Placed};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
@@ -36,6 +36,12 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
+    // In the corner the status stands on its own, and the row has to end before it.
+    let corner = items.iter().position(|i| i.kind == Island::Status).filter(|_| st.cfg.bar.status_in_corner).map(|k| {
+        let w = items.remove(k).w;
+        let w = grown.filter(|g| g.0 == Island::Status).map_or(w, |g| g.1 .0);
+        Placed { kind: Island::Status, x: (ctx.w - MARGIN - w).max(MARGIN), w }
+    });
     let mut placed = row(&items, ctx.w, GAP);
     if let Some((i, s)) = grown {
         // A panel stays over its island, and one from the side opens away from the pill.
@@ -46,6 +52,13 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
             Ordering::Greater => 0.0,
         };
         placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+    }
+    if let Some(c) = corner {
+        placed = before(&placed, Island::Pill, c.x - GAP, MARGIN);
+        // Only a panel on a narrow screen can leave no room for it.
+        if placed.last().is_none_or(|p| p.x + p.w <= c.x) {
+            placed.push(c);
+        }
     }
     let bottom = st.cfg.bar.edge == Edge::Bottom;
     let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
@@ -107,6 +120,43 @@ mod tests {
                 }
                 for (i, r) in &v {
                     assert!(r.x >= 0.0 && r.right() <= w && r.y >= 0.0 && r.bottom() <= h, "{i:?} {r:?} on {w}x{h}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn the_status_can_sit_in_the_corner() {
+        let sh = shared();
+        for (w, h) in [(2560.0, 1440.0), (1920.0, 1080.0), (1366.0, 768.0), (1080.0, 1920.0)] {
+            for all in [false, true] {
+                let mut st = screen(w, h).1;
+                if all {
+                    st.cfg.bar.order = Island::ALL.to_vec();
+                }
+                let place = |st: &State, grown| islands(st, &sh, &mut screen(w, h).0, grown);
+                let middle = place(&st, None);
+                st.cfg.bar.status_in_corner = true;
+                let rest = place(&st, None);
+                assert_eq!(rest.len(), middle.len(), "the corner costs no island");
+                for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0)))] {
+                    let v = place(&st, grown);
+                    let (last, row) = v.split_last().unwrap();
+                    assert!(last.0 == Island::Status && (last.1.right() - (w - MARGIN)).abs() < 0.01, "{last:?} on {w}");
+                    assert!(row.iter().any(|i| i.0 == Island::Pill) && row[0].1.x >= MARGIN, "{row:?} on {w}");
+                    assert!(v.windows(2).all(|p| p[1].1.x - p[0].1.right() >= GAP - 1.0), "{v:?} on {w}");
+                    if let Some((i, s)) = grown {
+                        let r = v.iter().find(|x| x.0 == i).unwrap().1;
+                        assert_eq!((r.w, r.h), s);
+                    }
+                }
+                if w == 1920.0 && !all {
+                    assert_eq!(place(&st, Some((Island::Pill, (456.0, 700.0)))).len(), rest.len(), "they move over before one is left out");
+                }
+                // With room to spare the others stay in the middle, also while a panel is open in the corner.
+                if w == 2560.0 && !all {
+                    let row = &rest[..rest.len() - 1];
+                    assert!((row[0].1.x - (w - row[row.len() - 1].1.right())).abs() <= 1.0, "{row:?}");
+                    assert_eq!(place(&st, Some((Island::Status, (384.0, 500.0))))[..row.len()], *row);
                 }
             }
         }
