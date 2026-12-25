@@ -3,11 +3,12 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.1"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-only"
 authors = ["Smooth contributors"]
+repository = "https://github.com/nmhieu054/smooth"
 
 [workspace.dependencies]
 smooth-shapes = { path = "crates/shapes" }

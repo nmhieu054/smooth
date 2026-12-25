@@ -4,10 +4,13 @@
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
+> **This is a fork** of [fursonek/smooth](https://github.com/fursonek/smooth), changed since December 2026. What is different is
+> [listed below](#what-this-fork-adds); everything else, and all the credit for it, belongs to the original.
+
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **State: 0.4, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
+> **State: 0.5, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
 > far. `smooth --try` starts it next to the normal taskbar and changes nothing.
 
 ## What it does
@@ -15,7 +18,7 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
 activity, screen time, wallpaper. Drag islands and apps to reorder them. Icons grow under the pointer, windows show live
 previews that can be dragged to where the window should go, a program that wants you turns amber. It appears on every
-screen, at the bottom or at the top, and always in the middle, whatever is on it. It can hide by itself, always or only
+screen, at the bottom or at the top, and in the middle, whatever is on it. It can hide by itself, always or only
 while a window reaches it: touch the edge of the screen and it comes out from under the pointer, spreading to both
 sides.
 
@@ -76,6 +79,30 @@ Each of these can be handed back to Windows in the settings.
 
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*.
 
+## What this fork adds
+
+- **The clock and status in the right corner**, while the other islands stay in the middle. What stands there is yours to arrange: drag
+  things to another place, off the bar to hide them, and icons of programs in the background down from their list.
+- **An arrow beside the clock** opens the programs in the background. <kbd>Shift</kbd>+right click leaves an icon out of the list.
+- **Home at the clock, music in the pill.** A click on the clock opens the home panel in the corner; the pill opens only the player.
+- **The same size on every screen**, worked out from the real dots per inch of each.
+- **A taller home panel**, where the screen has room.
+- **Islands for a FuryCube F75 keyboard and a pair of speakers**, for those who have the service that belongs to them.
+- **Fixes**: moving wallpapers go on while a panel is open, the music stays when another program says it plays without a title, and a panel opens at
+  the first click after another screen was used.
+
+The first few are off until you ask for them in `%LOCALAPPDATA%\Smooth\config.toml`, while Smooth is not running:
+
+```toml
+[general]
+same_size = true
+
+[bar]
+status_in_corner = true
+```
+
+Some of the new texts are only in Vietnamese so far.
+
 ## Your taskbar always comes back
 
 Replacing a part of the system is only acceptable if it can never leave you without one.
@@ -88,7 +115,7 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest). It is one file:
+Download `smooth.exe` from the [latest release](https://github.com/nmhieu054/smooth/releases/latest). It is one file:
 
 ```
 smooth.exe --try        beside the Windows taskbar, no keys taken
@@ -104,13 +131,13 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 
 Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
 
-**Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
+**Updates** come from inside, and from this fork. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
 it. Smooth is back within a second or two, with a running timer still running. If the new version does not start, the old one takes its place
 again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
 
 ## What it costs
 
-Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
+Measured with the original, version 0.4. Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
 
 | | |
 |---|---|
@@ -132,7 +159,7 @@ else talks to the network only once you switch it on:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
+| New versions | nothing about you or your computer, to [GitHub](https://github.com/nmhieu054/smooth/releases) |
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |

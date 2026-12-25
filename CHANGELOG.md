@@ -3,6 +3,47 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.5.0
+
+The first version of this fork. It has everything of Smooth 0.4.1, what was added to the original since then, and this:
+
+### New
+
+- The clock and status can sit in the right corner, with the other islands in the middle. Set `status_in_corner = true` under `[bar]` in
+  `config.toml`.
+- What stands beside the clock can be arranged: drag things to another place, off the bar to hide them, and icons of programs down from
+  the list of those in the background. The settings have a switch for each, under *Bar*.
+- An arrow beside the clock opens the programs in the background. Shift and a right click on an icon leaves it out of that list; the
+  program goes on running.
+- With the status in the corner, a click on the clock opens the home panel right there, and the pill opens only the music.
+- The bar can be as large to the eye on every screen, whatever their pixels. Set `same_size = true` under `[general]`.
+- Islands for a FuryCube F75 keyboard and for a pair of speakers. They need the service of the F75 app, whose folder goes into `desk` under
+  `[feeds]`. Without it they stay off the bar.
+
+### Better
+
+- The home panel is taller where the screen has room: seven notifications instead of three.
+- Icons in the corner are of one size.
+- The whole row of a switch in the settings lights up and can be clicked.
+- Only the list changes when you go to another tab.
+- Programs you install or remove appear in Start and in search, or leave it, without a restart.
+
+### Fixed
+
+- Moving wallpapers, such as those of Wallpaper Engine, no longer stop while a panel is open.
+- The music stays in the pill when another program says that it plays but not what.
+- A panel opens at the first click after you used the bar on another screen.
+- The bar takes its space again after Explorer has lost it.
+- The bar comes out over maximized windows without a title bar, and is no longer kept away by windows that let clicks through.
+- A screenshot flies into the pill only once.
+- The preview of the colour picker stays when the bar hides.
+- Quick settings no longer show the brightness of another screen.
+- Pinned profiles of a browser have their own picture and open with a click.
+- Smooth no longer closes when you turn off *On every screen* from a side screen.
+
+The last six of these, and the last three under *Better*, come from the [original](https://github.com/fursonek/smooth). Thank you to its author and to everybody who
+sent a fix there!
+
 ## 0.4.1
 
 ### Fixed
