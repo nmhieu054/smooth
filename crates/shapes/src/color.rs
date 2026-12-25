@@ -145,19 +145,19 @@ pub struct Palette {
 impl Palette {
     /// How much of clear glass is the blur; the rest is what is behind it, sharp.
     pub fn clear_blur(body: f32) -> f32 {
-        0.76 + 0.24 * body.clamp(0.0, 1.0)
+        0.45 + 0.55 * body.clamp(0.0, 1.0)
     }
     /// For glass that is looked through: `body` from 0, almost none, to 1. What carries text gets
-    /// stronger, because there is less behind it.
+    /// stronger, because there is less behind it. No rim: the shadow is enough of an edge.
     pub fn clear(self, body: f32) -> Self {
         let b = body.clamp(0.0, 1.0).powi(2);
-        let tint = (self.tint.0.alpha(0.22 + 0.44 * b), self.tint.1.alpha(0.26 + 0.46 * b));
+        let tint = (self.tint.0.alpha(0.28 + 0.40 * b), self.tint.1.alpha(0.32 + 0.42 * b));
         if self.dark {
             let w = |a| Color::WHITE.alpha(a);
-            Self { tint, dim: w(0.84), faint: w(0.66), card: w(0.10), well: w(0.09), track: w(0.19), rim: w(0.42), ..self }
+            Self { tint, dim: w(0.84), faint: w(0.66), card: w(0.10), well: w(0.09), track: w(0.19), rim: w(0.0), ..self }
         } else {
             let k = |a| Color::BLACK.alpha(a);
-            Self { tint: (self.tint.0.alpha(0.54 + 0.36 * b), self.tint.1.alpha(0.58 + 0.36 * b)), dim: k(0.72), faint: k(0.56), rim: Color::WHITE.alpha(0.9), ..self }
+            Self { tint: (self.tint.0.alpha(0.46 + 0.46 * b), self.tint.1.alpha(0.50 + 0.44 * b)), dim: k(0.72), faint: k(0.56), rim: Color::WHITE.alpha(0.0), ..self }
         }
     }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
@@ -230,12 +230,13 @@ mod tests {
             let half = p.clear(0.5);
             assert!(thin.tint.0.a < half.tint.0.a && half.tint.0.a < p.tint.0.a);
             // The worst that can be behind it, as the compositor shows it: dark glass holds white back to 0.4.
-            for body in [0.0, 0.5, 1.0] {
+            // The clearest is for whoever wants that more than the last bit of contrast.
+            for (body, least) in [(0.0, 3.0), (0.5, 4.5), (1.0, 4.5)] {
                 let (p, blur) = (p.clear(body), Palette::clear_blur(body));
                 let behind = if dark { 0.4 * blur + (1.0 - blur) } else { 0.0 };
                 let seen = Color { r: behind, g: behind, b: behind, a: 1.0 }.mix(p.tint.0.alpha(1.0), p.tint.0.a);
                 let text = p.text.contrast(seen);
-                assert!(text > 4.5, "dark {dark}, body {body}: {text}");
+                assert!(text > least, "dark {dark}, body {body}: {text}");
             }
         }
     }
