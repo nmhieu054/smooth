@@ -72,7 +72,7 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
 
 /// A wide tile: the left part switches, the arrow leads further.
 #[allow(clippy::too_many_arguments)]
-fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
+pub fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
     let c = ui.c;
     ui.p.fill(r, 17.0, if on { c.accent.alpha(0.24) } else { c.card });
     let s = ui.spot(r, &format!("{title}: {sub}"), 17.0, act);
@@ -292,7 +292,7 @@ fn power(ui: &mut Ui, mut a: Rect) {
     ui.button(a.cut_top(36.0), None, tr("Power settings"), Kind::Normal, Act::Url("ms-settings:powersleep".into()));
 }
 
-fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
+pub fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
     let c = ui.c;
     ui.p.fill(r, 12.0, if on { c.accent.alpha(0.22) } else { c.card });
     let mut a = r.inset(14.0, 0.0);

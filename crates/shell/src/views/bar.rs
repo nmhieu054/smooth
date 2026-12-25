@@ -133,6 +133,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Keyboard | Island::Speakers => Some((super::settings::island_name(i).into(), Act::Toggle(What::Widget(i)))),
         Island::Status | Island::Apps => None,
     }
 }
@@ -396,6 +397,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             f.gap(5.0);
             return;
+        }
+        Island::Keyboard | Island::Speakers => {
+            f.gap(3.0);
+            f.icon(if i == Island::Keyboard { g::KEYBOARD } else { g::SPEAKER }, 17.0, c.text);
+            f.gap(-1.0);
         }
         _ => {}
     }

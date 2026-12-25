@@ -8,7 +8,9 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
+use serde_json::json;
 use smooth_core::config::Island;
+use smooth_core::desk::{Music, GAIN};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
@@ -527,6 +529,26 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            Slide::Dial(d) => {
+                let n = (v * d.notches()).round();
+                let desk = &mut self.st.desk;
+                match d {
+                    Dial::Light | Dial::Speed => {
+                        if let Some(l) = desk.light_mut() {
+                            *(if *d == Dial::Light { &mut l.brightness } else { &mut l.speed }) = Some(n as i64);
+                        }
+                    }
+                    Dial::MusicGain => desk.music.gain = n as i64 + 1,
+                    Dial::Delay => desk.speakers.iter_mut().for_each(|s| s.delay = n as i64 * 5),
+                    Dial::Gain(bus) => {
+                        for s in desk.speakers.iter_mut().flat_map(|s| &mut s.list).filter(|s| s.bus == *bus) {
+                            s.gain = Some(GAIN.0 + n / 2.0);
+                        }
+                    }
+                }
+                self.dial = Some((*d, n));
+                self.dirty |= topic::DESK;
+            }
         }
     }
     fn slide_end(&mut self, s: &Slide) {
@@ -534,6 +556,16 @@ impl App {
         if let (Slide::Seek, Some(t)) = (s, &self.st.track) {
             let _ = self.to.media.send(smooth_platform::media::Cmd::Seek(t.position));
         }
+        // An answer may have come while it was held, so what counts is what the finger said.
+        let Some((d, n)) = self.dial.take() else { return };
+        let whole = n as i64;
+        self.ask_desk(match d {
+            Dial::Light => json!({"cmd": "set", "values": {"brightness": whole}}),
+            Dial::Speed => json!({"cmd": "set", "values": {"speed": whole}}),
+            Dial::MusicGain => self.st.desk.follow(&Music { gain: whole + 1, ..self.st.desk.music.clone() }),
+            Dial::Gain(bus) => json!({"cmd": "speaker_cmd", "action": "gain", "bus": bus, "db": GAIN.0 + n / 2.0}),
+            Dial::Delay => json!({"cmd": "speaker_cmd", "action": "delay10", "ms": whole * 5}),
+        });
     }
 
     fn drag_app(&mut self, n: usize, x: f32) {
@@ -891,6 +923,7 @@ impl App {
         let Some((w, slot, p)) = self.focus else { return false };
         let Some(n) = self.index(w) else { return false };
         let Some((Act::Slide(s), v)) = self.screens[n].spot(slot, p).map(|(s, _)| (s.act.clone(), s.value)) else { return false };
+        let by = if let Slide::Dial(d) = &s { by.signum() / d.notches() } else { by };
         self.slide_to(&s, (v + by).clamp(0.0, 1.0));
         self.slide_end(&s);
         true

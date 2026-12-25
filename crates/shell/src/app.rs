@@ -71,6 +71,8 @@ pub enum Tick {
     Calendars,
     Github,
     Limits,
+    /// Are the speakers in tune by now?
+    Desk,
     Agents,
     /// Is there a new version?
     Update,
@@ -120,6 +122,8 @@ pub struct Services {
     pub light: Sender<power::Cmd>,
     pub stats: Sender<Option<bool>>,
     pub clips: Sender<()>,
+    /// To the keyboard and to the speakers: neither waits for the other.
+    pub desk: [Sender<(String, serde_json::Value)>; 2],
     pub loader: Loader,
 }
 
@@ -163,6 +167,8 @@ pub struct App {
     /// Parts of a wheel step not used yet.
     pub turned: i32,
     pub grab: crate::input::Grab,
+    /// The dial that is being turned, and the notch it is at.
+    pub dial: Option<(Dial, f32)>,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
     /// What the place with the focus is called.
@@ -242,6 +248,7 @@ impl App {
             light: power::brightness(link.post(Msg::Screens)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
+            desk: [(); 2].map(|_| crate::desk::start(link.post(Msg::Desk))),
             loader: Loader::new(&link),
         };
         let mut a = App {
@@ -267,6 +274,7 @@ impl App {
             last: (0, 0),
             turned: 0,
             grab: crate::input::Grab::None,
+            dial: None,
             focus_tray: false,
             focus: None,
             focus_name: String::new(),
@@ -332,6 +340,27 @@ impl App {
     }
     pub fn after(&mut self, t: Tick, ms: u64) {
         self.at(t, Instant::now() + Duration::from_millis(ms));
+    }
+    pub fn ask_desk(&mut self, q: serde_json::Value) {
+        let dir = &self.st.cfg.feeds.desk;
+        if dir.is_empty() {
+            return;
+        }
+        let cmd = q["cmd"].as_str().unwrap_or_default();
+        let to = &self.to.desk[cmd.starts_with("speaker") as usize];
+        self.st.desk.waiting.push(cmd.into());
+        let _ = to.send((format!(r"{dir}\core\kb_service.py"), q));
+        self.dirty |= topic::DESK;
+    }
+    pub fn look_at_desk(&mut self, i: Island) {
+        let all: &[&str] = match i {
+            Island::Speakers => &["speaker_state"],
+            _ if self.st.desk.lights.is_empty() => &["meta", "read", "music_status", "awake_status"],
+            _ => &["read", "music_status", "awake_status"],
+        };
+        for cmd in all {
+            self.ask_desk(serde_json::json!({ "cmd": cmd }));
+        }
     }
     /// Do this `ms` from now, however often it was asked for before.
     pub fn later(&mut self, t: Tick, ms: u64) {
@@ -626,6 +655,11 @@ impl App {
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
+            }
+            Tick::Desk => {
+                if self.panel() == Some(&What::Widget(Island::Speakers)) {
+                    self.look_at_desk(Island::Speakers);
+                }
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
@@ -995,6 +1029,13 @@ impl App {
             Msg::Github(v) => {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
+            }
+            Msg::Desk((ask, answer)) => {
+                st.desk.hear(&ask, answer);
+                self.dirty |= topic::DESK;
+                if self.st.desk.speakers.as_ref().is_some_and(|s| s.tuning) {
+                    self.later(Tick::Desk, 2000);
+                }
             }
             Msg::Limits(accounts, found) => {
                 if st.accounts != accounts || st.found != found {
@@ -1528,6 +1569,7 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(i @ (Island::Keyboard | Island::Speakers)) => self.look_at_desk(*i),
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();

@@ -8,6 +8,7 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
+use smooth_core::desk;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
 use smooth_core::i18n::tr;
@@ -434,9 +435,10 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk];
+    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai, Island::Disk, Island::Keyboard, Island::Speakers];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
+    cfg.feeds.desk = "f75".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, polish: false });
     let day = Date::new(2026, 5, 14);
@@ -603,6 +605,41 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     ];
     st.found = crate::jobs::Found { t3: Some(2), own: vec![] };
     st.github = (0..200).map(|i| (day.add(i - 199), [0, 2, 1, 3, 4, 0, 1][(i * i) as usize % 7], (i * i) as u32 % 7 * 2)).map(|(d, l, n)| (d, l, if l == 0 { 0 } else { n.max(1) })).collect();
+    let lights = [
+        "Tắt đèn",
+        "Màu tĩnh",
+        "Thở",
+        "Đổi màu (thở nhiều màu)",
+        "Gợn theo hàng phím",
+        "Mưa rơi",
+        "Sóng chậm",
+        "Gợn cả bàn phím",
+        "Lấp lánh",
+        "Rắn",
+        "Dòng chảy",
+        "Sáng phím vừa bấm",
+        "Sóng từ giữa",
+        "Bánh xe cầu vồng",
+        "Thác nước",
+        "Nháy từ giữa",
+    ];
+    st.desk = desk::Desk {
+        link: Some("2.4G".into()),
+        effect: 2,
+        lights: lights.iter().zip(0..).map(|(n, id)| desk::Light { id, name: n.to_string(), brightness: Some(7), speed: Some(1), colour: Some(3) }).collect(),
+        awake: true,
+        music: desk::Music { style: "bars".into(), colour: 7, gain: 5, ..Default::default() },
+        speakers: Some(desk::Speakers {
+            tool: true,
+            mixer: true,
+            tunes_itself: true,
+            eq: Some(true),
+            delay: 112,
+            list: [("XB100", 1, 0.0), ("XB10", 2, -3.5)].map(|(n, bus, g)| desk::Speaker { name: n.into(), bus, connected: true, gain: Some(g), muted: false }).into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
     for d in 0..7 {
         for (i, a) in ids.iter().enumerate().take(5) {
             st.screen.add(day.add(-d), a, 900 * (5 - i as i64) + d * 700);

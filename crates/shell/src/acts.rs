@@ -338,6 +338,16 @@ impl App {
                     util::open(&u);
                 });
             }
+            Act::Desk(q) => self.ask_desk(q),
+            Act::DeskLook(i) => self.look_at_desk(i),
+            Act::DeskApp(speakers) => {
+                self.expect();
+                self.close(false);
+                let exe = format!(r"{}\app\publish\FuryCubeF75.exe", self.st.cfg.feeds.desk);
+                util::thread("open", move || {
+                    util::run(&exe, if speakers { "--loa" } else { "" }, false);
+                });
+            }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);

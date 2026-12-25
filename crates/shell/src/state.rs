@@ -4,6 +4,7 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
+use smooth_core::desk::{self, Desk};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
@@ -122,6 +123,29 @@ pub enum Slide {
     App(String),
     Seek,
     Tint,
+    Dial(Dial),
+}
+
+/// Sliders of the keyboard and the speakers. They are told only once the finger lifts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dial {
+    Light,
+    Speed,
+    MusicGain,
+    /// Of the speaker on this bus.
+    Gain(i64),
+    Delay,
+}
+impl Dial {
+    /// How many notches it has.
+    pub fn notches(self) -> f32 {
+        match self {
+            Dial::Light | Dial::MusicGain => 9.0,
+            Dial::Speed => 4.0,
+            Dial::Gain(_) => (desk::GAIN.1 - desk::GAIN.0) * 2.0,
+            Dial::Delay => desk::DELAY as f32 / 5.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +164,12 @@ pub type Change = Rc<dyn Fn(&mut Config)>;
 #[derive(Clone)]
 pub enum Act {
     None,
+    /// A question for the service of the keyboard and the speakers.
+    Desk(serde_json::Value),
+    /// Look at them again.
+    DeskLook(Island),
+    /// Their own app; `true`: at the speakers.
+    DeskApp(bool),
     Open(What),
     Toggle(What),
     Close,
@@ -390,6 +420,7 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    pub desk: Desk,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -471,6 +502,7 @@ impl State {
             accounts: vec![],
             found: Default::default(),
             github: vec![],
+            desk: Desk::default(),
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],

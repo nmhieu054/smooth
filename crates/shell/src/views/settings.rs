@@ -180,6 +180,8 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Keyboard => "Bàn phím F75",
+        Island::Speakers => "Loa",
     }
 }
 
