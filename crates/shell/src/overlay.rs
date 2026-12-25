@@ -49,6 +49,8 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     match w {
         What::Home if st.home_in_corner() => Some(Island::Status),
         What::Home | What::Music | What::Start | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
+        // The programs in the background float above their arrow, so that the corner stays in sight.
+        What::Quick(Quick::Tray) => None,
         What::Quick(_) => Some(Island::Status),
         _ => None,
     }
@@ -564,6 +566,12 @@ impl Overlay {
             s.swapped = false;
         }
         out
+    }
+    /// The arrow in the corner that opens the programs in the background.
+    pub fn arrow(&self) -> Option<Rect> {
+        let s = self.surface(Slot::Bar(Island::Status)).filter(|s| matches!(s.what, What::Island(_)))?;
+        let r = s.page.out.spots.iter().find(|p| p.drag.as_deref() == Some(smooth_core::corner::BACKGROUND))?.r;
+        Some(r.offset(s.rect.x, s.rect.y))
     }
     pub fn surface(&self, s: Slot) -> Option<&Surface> {
         match s {

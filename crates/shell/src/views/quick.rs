@@ -51,7 +51,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         }
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
-            let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
+            let n = if st.arrow() { 0 } else { tray(st).len().div_ceil(TRAY_COLS) } as f32;
             PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
@@ -206,7 +206,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         a.cut_top(8.0);
     }
     a.cut_top(4.0);
-    let icons = tray(st);
+    let icons = if st.arrow() { vec![] } else { tray(st) };
     if !icons.is_empty() {
         ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
         tray_rows(ui, &mut a, &icons, TRAY_COLS);

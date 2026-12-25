@@ -1505,6 +1505,11 @@ impl App {
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
+            if what == What::Quick(Quick::Tray) {
+                if let Some(arrow) = s.arrow() {
+                    return Some(arrow);
+                }
+            }
             s.island(island).or_else(|| s.island(Island::Pill))
         });
         let fresh = self.panel() != Some(&what);
@@ -1644,7 +1649,8 @@ impl App {
     }
     /// Whether this is already open, in any of its variants.
     pub fn is_open(&self, w: &What, monitor: isize) -> bool {
-        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && (p.what == *w || matches!((&p.what, w), (What::Quick(_), What::Quick(_)))))
+        let settings = |w: &What| matches!(w, What::Quick(q) if *q != Quick::Tray);
+        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && (p.what == *w || settings(&p.what) && settings(w)))
     }
 
     // Things that happen to the user.

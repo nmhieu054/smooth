@@ -133,11 +133,11 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
-                    (Slot::Bar(Island::Status), Some(key)) if far > ISLAND_DRAG && (self.cornered(Island::Status) || self.shown.panel.is_some()) => {
-                        let place = *place;
+                    (Slot::Bar(Island::Status) | Slot::Pop, Some(key)) if far > ISLAND_DRAG && (self.cornered(Island::Status) || self.shown.panel.is_some()) => {
+                        let (slot, place) = (*slot, *place);
                         self.hide_tip();
-                        self.squeeze(n, Slot::Bar(Island::Status), false);
-                        self.feel(n, Slot::Bar(Island::Status), place, None);
+                        self.squeeze(n, slot, false);
+                        self.feel(n, slot, place, None);
                         // The panel has taken the place of the corner.
                         self.close(false);
                         let had = self.st.cfg.bar.status.contains(&key);
@@ -982,7 +982,7 @@ impl App {
         if self.hover.is_some_and(|h| swapped.contains(&(h.0, h.1))) {
             self.hover = None;
         }
-        if std::mem::take(&mut self.focus_tray) && self.panel() == Some(&What::Quick(Quick::Main)) && self.shown.menu.is_none() {
+        if std::mem::take(&mut self.focus_tray) && matches!(self.panel(), Some(What::Quick(Quick::Main | Quick::Tray))) && self.shown.menu.is_none() {
             if let Some((n, slot)) = self.front() {
                 let p = self.screens[n].surface(slot).and_then(|s| first_tray(s.page.order().into_iter().filter_map(|p| Some((p, &s.page.spot(p)?.act)))));
                 if let Some(p) = p {
@@ -1040,8 +1040,9 @@ impl App {
             Key::Clips => toggle(self, What::Clips),
             Key::Quick => toggle(self, What::Quick(Quick::Main)),
             Key::Tray => {
-                self.open(What::Quick(Quick::Main), Some(self.here()), None);
-                // The icons only have places once Quick settings has been painted.
+                let q = if self.st.arrow() { Quick::Tray } else { Quick::Main };
+                self.open(What::Quick(q), Some(self.here()), None);
+                // The icons only have places once the panel has been painted.
                 self.focus_tray = true;
             }
             Key::App(n, new) => {

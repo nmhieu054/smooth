@@ -462,6 +462,10 @@ impl State {
         let i = self.tray_names.iter().position(|n| n == name)?;
         self.tray.get(i).filter(|t| !t.hidden && t.image.is_some()).map(|_| i)
     }
+    /// The programs in the background have an arrow of their own, and are not in the quick settings then.
+    pub fn arrow(&self) -> bool {
+        self.cfg.bar.status.iter().any(|n| n == smooth_core::corner::BACKGROUND)
+    }
     /// Home belongs to the clock once that has a corner of its own; the pill keeps the music.
     pub fn home_in_corner(&self) -> bool {
         self.cfg.bar.status_in_corner
