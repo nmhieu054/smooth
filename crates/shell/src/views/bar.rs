@@ -243,12 +243,12 @@ fn status(f: &mut Flow, st: &State, name: &str, ears: bool) {
     }
     match (name, &st.weather, &st.battery) {
         ("weather", Some(w), _) => {
-            f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+            f.text(sky_glyph(w.sky, w.day), 15.0, 400, c.text);
             f.gap(5.0);
             f.text(&degrees(st, w.temp), 13.0, 600, c.text);
         }
-        ("network", ..) => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
-        ("sound", ..) => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
+        ("network", ..) => f.icon(net_glyph(st), 17.0, if st.net.online { c.text } else { c.dim }),
+        ("sound", ..) => f.icon(volume_glyph(st), 17.0, if st.sound.muted { c.dim } else { c.text }),
         ("battery", _, Some(b)) => {
             f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
             f.gap(3.0);
@@ -262,7 +262,8 @@ fn status(f: &mut Flow, st: &State, name: &str, ears: bool) {
         }
         _ => {
             if let Some(i) = st.tray_at(name) {
-                f.add(18.0, |ui, r| ui.picture(&IconRef::File(format!("tray:{i}")), r.center(18.0, 18.0)));
+                // Pictures fill their box, the glyphs beside them do not.
+                f.add(18.0, |ui, r| ui.picture(&IconRef::File(format!("tray:{i}")), r.center(16.0, 16.0)));
             }
         }
     }
