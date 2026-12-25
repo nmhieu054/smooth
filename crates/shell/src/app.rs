@@ -703,6 +703,11 @@ impl App {
                 if !self.screens.iter().any(|s| s.input == h) {
                     return;
                 }
+                // The keyboard went from one of our screens to the one where a panel has just opened.
+                let front = wins::foreground();
+                if !on && front != h && self.shown.panel.as_ref().is_some_and(|p| self.screens.iter().any(|s| s.input == front && s.m.id == p.monitor)) {
+                    return;
+                }
                 self.active = on;
                 // Clicking anywhere else closes what is open.
                 if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
