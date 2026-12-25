@@ -11,6 +11,8 @@ use smooth_core::{rect, Rect};
 const W: f32 = 456.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
+/// The size of the panel with nothing but what is playing.
+pub const MUSIC: (f32, f32) = (W, 136.0);
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -125,6 +127,15 @@ pub fn draw(ui: &mut Ui) {
     }
     if h.calendar {
         calendar(ui, a);
+    }
+}
+
+pub fn music(ui: &mut Ui) {
+    let a = ui.p.area().inset(10.0, 10.0);
+    if ui.st.track.is_some() {
+        media(ui, a);
+    } else {
+        ui.empty(a, g::PLAY, "Không có nhạc đang phát", "");
     }
 }
 

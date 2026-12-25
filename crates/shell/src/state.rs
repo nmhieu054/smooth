@@ -26,6 +26,8 @@ use std::time::{Duration, Instant};
 pub enum What {
     Island(Island),
     Home,
+    /// Only what is playing.
+    Music,
     Start,
     Code,
     /// What was copied, to choose from.
@@ -457,6 +459,10 @@ impl State {
     pub fn tray_at(&self, name: &str) -> Option<usize> {
         let i = self.tray_names.iter().position(|n| n == name)?;
         self.tray.get(i).filter(|t| !t.hidden && t.image.is_some()).map(|_| i)
+    }
+    /// Home belongs to the clock once that has a corner of its own; the pill keeps the music.
+    pub fn home_in_corner(&self) -> bool {
+        self.cfg.bar.status_in_corner
     }
     /// What the corner shows now, from left to right.
     pub fn corner(&self) -> Vec<&str> {
