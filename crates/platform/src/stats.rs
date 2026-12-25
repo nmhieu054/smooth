@@ -26,7 +26,13 @@ pub struct Stats {
     pub gpu: Option<crate::gpu::Gpu>,
     pub mem_used: u64,
     pub mem_total: u64,
+    /// All that programs asked for, and how much there can be with the page file.
+    pub committed: u64,
+    pub commit_limit: u64,
+    /// Files kept in memory that nobody needs at the moment.
+    pub cached: u64,
     pub disks: Vec<Disk>,
+    pub drives: Vec<crate::drives::Drive>,
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
@@ -47,6 +53,7 @@ pub struct Sampler {
     clock: Option<crate::heat::Clock>,
     heat: crate::heat::Heat,
     card: Option<crate::gpu::Card>,
+    drives: crate::drives::Drives,
     /// Looks to skip until a card is searched again.
     no_card: u32,
 }
@@ -73,6 +80,13 @@ impl Sampler {
         unsafe {
             let _ = GlobalMemoryStatusEx(&mut m);
         }
+        let mut p = PERFORMANCE_INFORMATION { cb: size_of::<PERFORMANCE_INFORMATION>() as u32, ..Default::default() };
+        unsafe {
+            let _ = GetPerformanceInfo(&mut p, p.cb);
+        }
+        let pages = |n: usize| (n * p.PageSize) as u64;
+        let disks = disks();
+        let letters: Vec<char> = disks.iter().map(|d| d.letter).collect();
         let (rx, tx) = traffic();
         let now = Instant::now();
         let (mut down, mut up) = (0.0, 0.0);
@@ -96,7 +110,11 @@ impl Sampler {
             gpu: self.gpu(),
             mem_used: m.ullTotalPhys - m.ullAvailPhys,
             mem_total: m.ullTotalPhys,
-            disks: disks(),
+            committed: pages(p.CommitTotal),
+            commit_limit: pages(p.CommitLimit),
+            cached: pages(p.SystemCache),
+            disks,
+            drives: self.drives.sample(&letters),
             down,
             up,
         }

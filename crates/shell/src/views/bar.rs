@@ -89,7 +89,7 @@ fn detail(st: &State, i: Island) -> String {
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => [Some(percent(s.cpu)), s.celsius.map(warmth), s.clock.map(clock)].into_iter().flatten().collect::<Vec<_>>().join(", "),
-        Island::Gpu => s.gpu.as_ref().map_or(String::new(), |g| format!("{}, {}, {}", warmth(g.celsius), percent(g.load), clock(g.clock))),
+        Island::Gpu => s.gpu.as_ref().map_or(String::new(), |g| format!("{}, {}, {}", percent(g.load), warmth(g.celsius), clock(g.clock))),
         Island::Disk => s.disks.first().map_or(String::new(), |d| format!("{}: {} {}", d.letter, bytes(d.free), tr("free"))),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::Ai => {
@@ -396,9 +396,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(12.0);
                 return;
             };
-            f.sized(&warmth(card.celsius), "88°", 13.0, 600, if card.celsius > GPU_HIGH { warmth_color(&c, card.celsius, GPU_HIGH) } else { c.text });
-            f.gap(8.0);
             let v = card.load;
+            f.sized(&percent(v), "88%", 13.0, 600, c.text);
+            f.gap(7.0);
+            f.sized(&warmth(card.celsius), "88°", 13.0, 600, if card.celsius > GPU_HIGH { warmth_color(&c, card.celsius, GPU_HIGH) } else { c.dim });
+            f.gap(8.0);
             f.add(40.0, |ui, r| ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &newest(&st.past.gpu, 30, |v| v), 1.6, load_color(&c, v), true));
         }
         Island::Disk => {

@@ -374,6 +374,8 @@ pub struct Past {
     pub gpu: VecDeque<f32>,
     pub gpu_celsius: VecDeque<f32>,
     pub gpu_clock: VecDeque<f32>,
+    /// By the name of the drive and its first letter.
+    pub drives: Vec<(String, char, VecDeque<f32>)>,
     /// The most since Smooth was started.
     pub hottest: f32,
     pub gpu_hottest: f32,
@@ -395,6 +397,15 @@ impl Past {
         put(&mut self.gpu, s.gpu.as_ref().map(|g| g.load));
         put(&mut self.gpu_celsius, s.gpu.as_ref().map(|g| g.celsius));
         put(&mut self.gpu_clock, s.gpu.as_ref().map(|g| g.clock));
+        self.drives.retain(|d| s.drives.iter().any(|n| (n.name.as_str(), n.letters.first()) == (d.0.as_str(), Some(&d.1))));
+        for d in &s.drives {
+            let Some(first) = d.letters.first() else { continue };
+            let i = self.drives.iter().position(|o| o.0 == d.name && o.1 == *first).unwrap_or_else(|| {
+                self.drives.push((d.name.clone(), *first, VecDeque::new()));
+                self.drives.len() - 1
+            });
+            put(&mut self.drives[i].2, Some(d.load));
+        }
         self.hottest = self.hottest.max(s.celsius.unwrap_or(0.0));
         self.gpu_hottest = self.gpu_hottest.max(s.gpu.as_ref().map_or(0.0, |g| g.celsius));
     }

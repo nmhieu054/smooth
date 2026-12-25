@@ -584,6 +584,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         }),
         mem_used: 27 * GB,
         mem_total: 32 * GB,
+        committed: 31 * GB,
+        commit_limit: 48 * GB,
+        cached: 4 * GB,
+        drives: vec![
+            os::drives::Drive { name: "KINGSTON SNVS1000GB".into(), letters: vec!['C'], load: 0.34, read: 8.4e7, write: 1.2e6 },
+            os::drives::Drive { name: "Netac SSD 2TB".into(), letters: vec!['D'], load: 0.0, read: 0.0, write: 0.0 },
+        ],
         disks: vec![disk('C', "", 296, 953), disk('D', "Games", 120, 1862)],
         down: 1.4e6,
         up: 9.2e4,
@@ -595,6 +602,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         if let Some(g) = &mut s.gpu {
             (g.load, g.celsius, g.clock) = (0.4 + 0.3 * wave, 57.0 + 7.0 * wave, 1700.0 + 600.0 * wave);
         }
+        s.drives[0].load = 0.3 + 0.25 * wave;
         st.past.add(&s);
     }
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();

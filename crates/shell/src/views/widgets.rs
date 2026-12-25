@@ -15,6 +15,7 @@ const PAD: f32 = 18.0;
 const TOP: usize = 6;
 /// A card with a number and its chart.
 const TRACE: f32 = 92.0;
+const DRIVE: f32 = 50.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -28,11 +29,13 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0).min(max))
         }
         What::Widget(i) => match i {
-            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 68.0 + 34.0 + TOP as f32 * 38.0),
             Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Gpu => (340.0, if st.stats.gpu.is_some() { PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 56.0 } else { 150.0 }),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
-            Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
+            Island::Disk => {
+                (340.0, (PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 66.0 + if st.stats.drives.is_empty() { 0.0 } else { 34.0 + st.stats.drives.len() as f32 * DRIVE } + 40.0).min(max))
+            }
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -83,6 +86,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
             big(ui, &mut a, v, tr("in use"));
+            cells(ui, a.cut_top(56.0), &[("Cached", bytes(s.cached)), ("Committed", bytes(s.committed)), ("Limit", bytes(s.commit_limit))]);
+            a.cut_top(12.0);
             top(ui, a, true);
         }
         Island::Cpu => {
@@ -104,8 +109,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 None => {
                     ui.card(two[0]);
                     let q = two[0].inset(12.0, 10.0);
-                    ui.text("Nhiệt độ", rect(q.x, q.y, q.w, 16.0), 11.5, 400, c.dim);
-                    for (n, line) in ["Chưa có số đo.", "Cần mở HWiNFO."].into_iter().enumerate() {
+                    ui.text("Temperature", rect(q.x, q.y, q.w, 16.0), 11.5, 400, c.dim);
+                    for (n, line) in ["No reading yet.", "Start HWiNFO."].into_iter().enumerate() {
                         ui.text(line, rect(q.x, q.y + 26.0 + n as f32 * 17.0, q.w, 16.0), 11.5, 400, c.faint);
                     }
                 }
@@ -117,7 +122,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let name = super::settings::island_name(i);
             let Some(card) = &st.stats.gpu else {
                 title(ui, &mut a, name, "");
-                ui.center("Không đọc được card", a, 12.5, 400, c.faint);
+                ui.center("Cannot read the card", a, 12.5, 400, c.faint);
                 return;
             };
             title(ui, &mut a, name, card.name.trim_start_matches("AMD ").trim_start_matches("NVIDIA "));
@@ -128,10 +133,10 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let q = r.cut_left(90.0);
             ui.text(&percent(card.load), rect(q.x, q.y - 1.0, q.w, 32.0), 26.0, 600, c.text);
             let part = match card.busy {
-                Engine::Drawing => "Vẽ hình",
-                Engine::Video => "Xử lý video",
-                Engine::Copy => "Chép dữ liệu",
-                Engine::Other => "Việc khác",
+                Engine::Drawing => "3D",
+                Engine::Video => "Video",
+                Engine::Copy => "Copy",
+                Engine::Other => "Other",
             };
             ui.text(part, rect(q.x, q.y + 35.0, q.w, 16.0), 11.5, 400, c.dim);
             ui.p.chart(r, &newest(&st.past.gpu, 60, |v| v), 2.0, load_color(&c, card.load), true);
@@ -139,13 +144,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
             a.cut_top(12.0);
             heat(ui, two[0], card.celsius, &st.past.gpu_celsius, st.past.gpu_hottest, GPU_HIGH);
             speed_of(ui, two[1], card.clock, &st.past.gpu_clock, card.clock_max);
-            let fan = if card.fan == 0 { "Đang nghỉ".to_string() } else { format!("{} v/p", card.fan) };
-            for (r, (l, v)) in a.columns(3, 8.0).into_iter().zip([("Xung VRAM", clock(card.memory_clock)), ("Quạt", fan), ("Mức điện", percent(card.power))]) {
-                ui.card(r);
-                let q = r.inset(10.0, 9.0);
-                ui.text(l, rect(q.x, q.y, q.w, 16.0), 11.0, 400, c.dim);
-                ui.text(&v, rect(q.x, q.y + 18.0, q.w, 20.0), 13.0, 600, c.text);
-            }
+            let fan = if card.fan == 0 { "Idle".to_string() } else { format!("{} rpm", card.fan) };
+            cells(ui, a, &[("VRAM clock", clock(card.memory_clock)), ("Fan", fan), ("Power", percent(card.power))]);
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
@@ -172,7 +172,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             title(ui, &mut a, tr("Disks"), "");
             a.cut_top(4.0);
             for d in &st.stats.disks {
-                let r = a.cut_top(72.0).inset(0.0, 4.0);
+                let r = a.cut_top(66.0).inset(0.0, 4.0);
                 ui.card(r);
                 let mut q = r.inset(14.0, 11.0);
                 let name = if d.label.is_empty() { format!("{} {}:", tr("Disk"), d.letter) } else { format!("{} ({}:)", d.label, d.letter) };
@@ -184,6 +184,13 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.p.fill(b, 3.5, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
                 ui.spot(r, &name, 16.0, Act::Url(format!("{}:\\", d.letter)));
+            }
+            if !st.stats.drives.is_empty() {
+                ui.text("Activity", a.cut_top(28.0), 12.5, 600, c.dim);
+                a.cut_top(4.0);
+                for d in &st.stats.drives {
+                    drive(ui, a.cut_top(DRIVE), d);
+                }
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
@@ -219,6 +226,32 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+/// Three small numbers beside each other.
+fn cells(ui: &mut Ui, a: Rect, what: &[(&str, String); 3]) {
+    let c = ui.c;
+    for (r, (l, v)) in a.columns(3, 8.0).into_iter().zip(what) {
+        ui.card(r);
+        let q = r.inset(10.0, 9.0);
+        ui.text(l, rect(q.x, q.y, q.w, 16.0), 11.0, 400, c.dim);
+        ui.text(v, rect(q.x, q.y + 18.0, q.w, 20.0), 13.0, 600, c.text);
+    }
+}
+/// What a drive does now: its letters may share one.
+fn drive(ui: &mut Ui, r: Rect, d: &smooth_platform::drives::Drive) {
+    let (st, c) = (ui.st, ui.c);
+    let mut q = r.inset(4.0, 6.0);
+    ui.right(&percent(d.load), q.cut_right(42.0), 13.0, 600, c.text);
+    let line = q.cut_right(70.0);
+    if let Some(p) = st.past.drives.iter().find(|p| p.0 == d.name && d.letters.first() == Some(&p.1)) {
+        ui.p.chart(line.inset(0.0, 6.0), &newest(&p.2, 60, |v| v), 1.6, load_color(&c, d.load), true);
+    }
+    q.cut_right(10.0);
+    let letters = d.letters.iter().map(|l| format!("{l}:")).collect::<Vec<_>>().join(" ");
+    let name = if d.name.is_empty() { letters } else { format!("{letters}  {}", d.name) };
+    ui.text(&name, rect(q.x, q.y, q.w, 18.0), 12.5, 600, c.text);
+    ui.text(&format!("Read {}  ·  Write {}", speed(d.read), speed(d.write)), rect(q.x, q.y + 20.0, q.w, 16.0), 11.5, 400, c.dim);
+}
+
 /// A number and how it came to be, in half the width of a panel.
 fn trace(ui: &mut Ui, r: Rect, label: &str, value: &str, note: &str, line: &[f32], col: Color) {
     let c = ui.c;
@@ -236,12 +269,12 @@ fn trace(ui: &mut Ui, r: Rect, label: &str, value: &str, note: &str, line: &[f32
 /// From a cold room to where parts protect themselves.
 fn heat(ui: &mut Ui, r: Rect, now: f32, past: &std::collections::VecDeque<f32>, most: f32, high: f32) {
     let col = warmth_color(&ui.c, now, high);
-    trace(ui, r, "Nhiệt độ", &format!("{now:.0} °C"), &format!("max {}", warmth(most)), &newest(past, 60, |v| (v - 20.0) / 80.0), col);
+    trace(ui, r, "Temperature", &format!("{now:.0} °C"), &format!("max {}", warmth(most)), &newest(past, 60, |v| (v - 20.0) / 80.0), col);
 }
 fn speed_of(ui: &mut Ui, r: Rect, now: f32, past: &std::collections::VecDeque<f32>, most: f32) {
     let top = past.iter().copied().fold(most, f32::max).max(1.0);
     let col = ui.c.accent;
-    trace(ui, r, "Xung", &clock(now), "", &newest(past, 60, |v| v / top), col);
+    trace(ui, r, "Clock", &clock(now), "", &newest(past, 60, |v| v / top), col);
 }
 
 fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
