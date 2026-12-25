@@ -83,6 +83,54 @@ fn cover(r: &IRandomAccessStreamReference) -> Option<Pixels> {
     image::decode(&b, 400).ok()
 }
 
+/// What a player says about itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Player {
+    /// Some only keep a speaker awake and never say what they play.
+    named: bool,
+    playing: bool,
+}
+/// Which one to show. Windows' own choice stands as long as it has a title; without one it would hide the others.
+fn choose(all: &[Player], picked: Option<usize>, current: Option<usize>, before: Option<usize>) -> Option<usize> {
+    let named = |i: &usize| all.get(*i).is_some_and(|p| p.named);
+    let playing = |i: &usize| named(i) && all[*i].playing;
+    let any = |f: &dyn Fn(&usize) -> bool| (0..all.len()).find(|i| f(i));
+    picked.filter(named).or(current.filter(named)).or(before.filter(playing)).or_else(|| any(&playing)).or(before.filter(named)).or_else(|| any(&named)).or(current)
+}
+fn player(s: &Session) -> Player {
+    let title = s.TryGetMediaPropertiesAsync().and_then(|a| a.join()).and_then(|p| p.Title());
+    let state = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus());
+    Player { named: title.is_ok_and(|t| !t.is_empty()), playing: state.is_ok_and(|s| s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing) }
+}
+
+/// One that is not shown, in case it gets a title or starts to play.
+struct Aside {
+    session: Session,
+    tokens: [i64; 2],
+}
+impl Aside {
+    fn new(session: Session, tx: &Sender<Cmd>) -> Result<Aside> {
+        let (a, b) = (tx.clone(), tx.clone());
+        let tokens = [
+            session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
+                let _ = a.send(Cmd::Sessions);
+                Ok(())
+            }))?,
+            session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
+                let _ = b.send(Cmd::Sessions);
+                Ok(())
+            }))?,
+        ];
+        Ok(Aside { session, tokens })
+    }
+}
+impl Drop for Aside {
+    fn drop(&mut self) {
+        let _ = self.session.RemoveMediaPropertiesChanged(self.tokens[0]);
+        let _ = self.session.RemovePlaybackInfoChanged(self.tokens[1]);
+    }
+}
+
 struct Watch {
     session: Session,
     tokens: [i64; 3],
@@ -155,19 +203,31 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
             Ok(())
         }));
         let mut watch: Option<Watch> = None;
+        // Kept only for what they hear.
+        let mut _aside: Vec<Aside> = vec![];
+        let mut sources = 0;
         let mut picked: Option<String> = None;
         let mut song = (String::new(), String::new(), None);
         let mut last: Option<Track> = None;
         let mut cmd = Cmd::Sessions;
         loop {
-            let all: Vec<Session> = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
             let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
-            if cmd == Cmd::Other && all.len() > 1 {
-                let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
-                picked = Some(name(&all[(at + 1) % all.len()]));
-            }
-            if matches!(cmd, Cmd::Sessions | Cmd::Other) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok());
+            if matches!(cmd, Cmd::Sessions | Cmd::Other | Cmd::Song) || watch.is_none() {
+                let all: Vec<Session> = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+                let players: Vec<Player> = all.iter().map(player).collect();
+                let place = |x: &Session| all.iter().position(|s| s == x).or_else(|| all.iter().position(|s| name(s) == name(x)));
+                let before = watch.as_ref().and_then(|w| place(&w.session));
+                let named: Vec<usize> = (0..all.len()).filter(|i| players[*i].named).collect();
+                sources = named.len();
+                if cmd == Cmd::Other && named.len() > 1 {
+                    let at = before.and_then(|b| named.iter().position(|i| *i == b)).unwrap_or(0);
+                    picked = Some(name(&all[named[(at + 1) % named.len()]]));
+                }
+                let wanted = picked.as_ref().and_then(|p| all.iter().position(|s| name(s) == *p));
+                let current = m.GetCurrentSession().ok();
+                let k = choose(&players, wanted, current.as_ref().and_then(place), before);
+                let chosen = k.map(|k| all[k].clone()).or(current);
+                _aside = all.iter().enumerate().filter(|(i, _)| Some(*i) != k).filter_map(|(_, s)| Aside::new(s.clone(), &own).ok()).collect();
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
@@ -198,7 +258,7 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
             } else {
                 song = Default::default();
             }
-            let now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
+            let now = watch.as_ref().and_then(|w| read(&w.session, &song, sources).ok()).filter(|t| !t.title.is_empty());
             if now != last {
                 last = now.clone();
                 post(now);
@@ -217,4 +277,29 @@ pub fn start(post: Post<Option<Track>>) -> Sender<Cmd> {
         }
     });
     tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SONG: Player = Player { named: true, playing: true };
+    const PAUSED: Player = Player { named: true, playing: false };
+    const MUTE: Player = Player { named: false, playing: true };
+
+    #[test]
+    fn a_player_without_a_title_hides_nobody() {
+        assert_eq!(choose(&[MUTE, SONG], None, Some(0), None), Some(1));
+        assert_eq!(choose(&[MUTE, PAUSED], None, Some(0), None), Some(1));
+        assert_eq!(choose(&[MUTE, PAUSED, SONG], None, Some(0), Some(1)), Some(2));
+        assert_eq!(choose(&[SONG, MUTE, SONG], None, Some(1), Some(2)), Some(2));
+        assert_eq!(choose(&[MUTE], None, Some(0), None), Some(0));
+        assert_eq!(choose(&[], None, None, None), None);
+    }
+    #[test]
+    fn otherwise_the_user_and_windows_decide() {
+        assert_eq!(choose(&[SONG, PAUSED], None, Some(1), Some(0)), Some(1));
+        assert_eq!(choose(&[SONG, PAUSED], Some(0), Some(1), None), Some(0));
+        assert_eq!(choose(&[SONG, MUTE], Some(1), Some(0), None), Some(0));
+    }
 }
