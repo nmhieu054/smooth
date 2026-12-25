@@ -59,6 +59,28 @@ impl GlassStyle {
     }
 }
 
+fn live(c: &Compositor, saturation: f32) -> Result<CompositionEffectBrush> {
+    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+    let brush = c.CreateEffectFactory(&Effect::saturation(src.cast()?, saturation))?.CreateBrush()?;
+    brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
+    Ok(brush)
+}
+/// White text has to stay readable over a white window, too.
+fn dark_glass(c: &Compositor) -> Result<CompositionEffectBrush> {
+    const SATURATION: f32 = 1.55;
+    let names = [h!("behind"), h!("again")];
+    let dimmed = || -> Result<CompositionEffectBrush> {
+        let side = |n: &HSTRING| -> Result<IGraphicsEffectSource> { Effect::saturation(CompositionEffectSourceParameter::Create(n)?.cast()?, SATURATION).cast() };
+        let brush = c.CreateEffectFactory(&Effect::dim(side(names[0])?, side(names[1])?, 0.6)?)?.CreateBrush()?;
+        let behind = c.CreateHostBackdropBrush()?;
+        for n in names {
+            brush.SetSourceParameter(n, &behind)?;
+        }
+        Ok(brush)
+    };
+    dimmed().or_else(|_| live(c, SATURATION))
+}
+
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
     let half = n as f32 / 2.0;
     let edge = half - reach;
@@ -206,11 +228,7 @@ impl Glass {
         match &s.backdrop {
             Backdrop::Live => {
                 // Raw blur washes colours out; put some life back.
-                let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                brush.SetSourceParameter(h!("behind"), &c.CreateHostBackdropBrush()?)?;
-                self.backdrop.SetBrush(&brush)?;
+                self.backdrop.SetBrush(&if p.dark { dark_glass(c) } else { live(c, 1.35) }?)?;
             }
             Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
