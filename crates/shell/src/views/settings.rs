@@ -258,6 +258,11 @@ fn rows(l: &mut List, p: Page) {
                 let sub = corner::program(&n).filter(|p| *p != title).unwrap_or("").to_string();
                 l.switch(&title, &sub, on, Act::Set(Rc::new(move |c| if on { corner::take(&mut c.bar.status, &n) } else { corner::put(&mut c.bar.status, &n, Some(corner::CLOCK)) })));
             }
+            for n in &cfg.bar.hidden_tray {
+                let k = n.clone();
+                let title = st.tray_at(n).map_or(corner::program(n).unwrap_or(n).to_string(), |i| super::quick::tray_tip(&st.tray[i]));
+                l.button(&title, "Đang ẩn khỏi bảng app chạy nền", tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_tray.retain(|x| *x != k))));
+            }
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);

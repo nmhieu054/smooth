@@ -20,7 +20,13 @@ pub fn tray_tip(t: &smooth_platform::tray::Icon) -> String {
     }
 }
 pub fn tray(st: &State) -> Vec<usize> {
-    st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
+    st.tray
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some())
+        .map(|(i, _)| i)
+        .filter(|i| st.tray_names.get(*i).is_none_or(|n| !st.cfg.bar.hidden_tray.contains(n)))
+        .collect()
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor)

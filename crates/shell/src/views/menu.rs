@@ -114,7 +114,15 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             let on = st.cfg.bar.status.contains(name);
             let n = name.clone();
             let turn = Act::Set(Rc::new(move |c| if on { corner::take(&mut c.bar.status, &n) } else { corner::put(&mut c.bar.status, &n, Some(corner::CLOCK)) }));
-            vec![i(if on { g::HIDE } else { g::PIN }, if on { "Ẩn khỏi thanh" } else { "Hiện trên thanh" }, turn), None, bad(g::STOP, tr("End task"), Act::EndProcess(*pid))]
+            let away = st.cfg.bar.hidden_tray.contains(name);
+            let n = name.clone();
+            let list = Act::Set(Rc::new(move |c| if away { c.bar.hidden_tray.retain(|x| *x != n) } else { c.bar.hidden_tray.push(n.clone()) }));
+            vec![
+                i(if on { g::HIDE } else { g::PIN }, if on { "Ẩn khỏi thanh" } else { "Hiện trên thanh" }, turn),
+                i(if away { g::PIN } else { g::HIDE }, if away { "Hiện lại trong bảng chạy nền" } else { "Ẩn khỏi bảng chạy nền" }, list),
+                None,
+                bad(g::STOP, tr("End task"), Act::EndProcess(*pid)),
+            ]
         }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };

@@ -182,6 +182,8 @@ pub struct Bar {
     pub status_in_corner: bool,
     /// What stands there, from left to right: see `corner`.
     pub status: Vec<String>,
+    /// Programs left out of the list of those in the background, by the same names.
+    pub hidden_tray: Vec<String>,
     pub all_screens: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
@@ -312,6 +314,7 @@ impl Default for Bar {
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             status_in_corner: false,
             status: crate::corner::OWN.map(String::from).into(),
+            hidden_tray: vec![],
             all_screens: true,
             hide: Hide::Never,
             reserve_space: true,
