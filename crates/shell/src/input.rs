@@ -6,6 +6,7 @@ use crate::state::*;
 use crate::surface::{Place, Poke};
 use crate::ui::Role;
 use crate::uia::Ask;
+use crate::views::quick::TILE;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
 use serde_json::json;
@@ -15,6 +16,7 @@ use smooth_core::desk::{Music, GAIN};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
+use smooth_core::tiles;
 use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, keys, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -44,6 +46,8 @@ pub enum Grab {
     Island(Island),
     /// Something of the corner, or an icon on its way there, and whether it was there before.
     Corner(String, bool),
+    /// A part of the quick settings, and whether they showed it before.
+    Tile(String, bool),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -133,6 +137,17 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
+                    (Slot::Bar(Island::Status), Some(key)) if key.starts_with(TILE) => {
+                        if far > ISLAND_DRAG {
+                            let place = *place;
+                            self.hide_tip();
+                            self.feel(n, Slot::Bar(Island::Status), place, None);
+                            let name = key[TILE.len()..].to_string();
+                            let had = self.st.cfg.quick.tiles.contains(&name);
+                            self.grab = Grab::Tile(name, had);
+                            self.drag_tile(n, x, y);
+                        }
+                    }
                     (Slot::Bar(Island::Status) | Slot::Pop, Some(key)) if far > ISLAND_DRAG && (self.cornered(Island::Status) || self.shown.panel.is_some()) => {
                         let (slot, place) = (*slot, *place);
                         self.hide_tip();
@@ -179,6 +194,7 @@ impl App {
             }
             Grab::App(..) => self.drag_app(n, x),
             Grab::Corner(..) => self.drag_corner(n, x, y),
+            Grab::Tile(..) => self.drag_tile(n, x, y),
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -470,7 +486,7 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
-            Grab::Corner(..) => self.drop_corner(),
+            Grab::Corner(..) | Grab::Tile(..) => self.drop_corner(),
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -494,7 +510,7 @@ impl App {
                 }
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
-            Grab::Corner(..) => self.drop_corner(),
+            Grab::Corner(..) | Grab::Tile(..) => self.drop_corner(),
             Grab::App(id, win) => {
                 if let Some(n) = self.index(win) {
                     self.drop_app(n, &id);
@@ -636,6 +652,29 @@ impl App {
         self.st.carried = None;
         self.shown.picker = None;
         self.dirty |= topic::CORNER | topic::VIEW;
+    }
+    /// Over another one it takes its place, away from the panel it is gone.
+    fn drag_tile(&mut self, n: usize, x: f32, y: f32) {
+        let Grab::Tile(name, had) = &self.grab else { return };
+        let (name, had) = (name.clone(), *had);
+        let Some(s) = self.screens[n].surface(Slot::Bar(Island::Status)) else { return };
+        let away = !s.rect.inset(-40.0, -40.0).contains(x, y);
+        let there = self.st.cfg.quick.tiles.contains(&name);
+        let over = s.page.out.spots.iter().find(|p| p.r.offset(s.rect.x, s.rect.y).contains(x, y)).and_then(|p| p.drag.as_ref()?.strip_prefix(TILE).map(String::from));
+        let over = over.filter(|o| self.st.cfg.quick.tiles.contains(o));
+        self.set(|c| match over {
+            _ if away => c.quick.tiles.retain(|t| *t != name),
+            Some(o) => tiles::onto(&mut c.quick.tiles, &name, &o),
+            None if had && !there => tiles::switch(&mut c.quick.tiles, &name),
+            None => {}
+        });
+        self.shown.picker = None;
+        if away {
+            let (x, y) = util::cursor();
+            self.cursor_tip("Thả ra để ẩn".into(), x, y);
+        }
+        self.st.carried = Some(format!("{TILE}{name}"));
+        self.dirty |= topic::VIEW;
     }
     /// It has its place in the corner, whatever the order says.
     fn cornered(&self, i: Island) -> bool {

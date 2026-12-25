@@ -263,6 +263,8 @@ fn rows(l: &mut List, p: Page) {
                 let title = st.tray_at(n).map_or(corner::program(n).unwrap_or(n).to_string(), |i| super::quick::tray_tip(&st.tray[i]));
                 l.button(&title, "Đang ẩn khỏi bảng app chạy nền", tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_tray.retain(|x| *x != k))));
             }
+            l.section("Bảng cài đặt nhanh");
+            l.button("Các nút trong bảng", "Kéo để đổi chỗ, bấm để ẩn hoặc hiện", "Sắp xếp", Act::Arrange(true));
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);

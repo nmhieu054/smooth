@@ -365,6 +365,13 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
+            Act::Arrange(on) => {
+                if on && self.panel() != Some(&What::Quick(Quick::Main)) {
+                    self.open(What::Quick(Quick::Main), Some(at.monitor), None);
+                }
+                self.st.arranging = on;
+                self.dirty |= topic::VIEW;
+            }
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());

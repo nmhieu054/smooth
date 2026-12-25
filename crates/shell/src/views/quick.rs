@@ -2,8 +2,9 @@
 use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::config::Island;
 use smooth_core::i18n::tr;
-use smooth_core::{rect, Rect};
+use smooth_core::{rect, tiles, Rect};
 use smooth_platform::power::Mode;
 use std::rc::Rc;
 
@@ -49,11 +50,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             let rows = tray(st).len().div_ceil(ARROW_COLS).max(1) as f32;
             return (PAD * 2.0 + ARROW_COLS as f32 * 42.0, (PAD * 2.0 + 28.0 + rows * 42.0).min(ctx.h - 24.0));
         }
-        Quick::Main => {
-            let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
-            let n = if st.arrow() { 0 } else { tray(st).len().div_ceil(TRAY_COLS) } as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
-        }
+        Quick::Main => main_height(st, ctx),
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
@@ -130,82 +127,186 @@ pub fn mode_name(m: Mode) -> &'static str {
     }
 }
 
-fn main(ui: &mut Ui, mut a: Rect) {
+/// What is dragged from here has a name that begins like this.
+pub const TILE: &str = "tile:";
+
+/// Whether there is such a thing on this computer.
+fn there(st: &State, name: &str) -> bool {
+    !matches!(name, "keyboard" | "speakers") || !st.cfg.feeds.desk.is_empty()
+}
+fn shown(st: &State, ctx: Ctx) -> Vec<&str> {
+    let now = |n: &str| n != "brightness" || st.arranging || brightness(st, ctx).is_some();
+    st.cfg.quick.tiles.iter().map(String::as_str).filter(|n| there(st, n) && now(n)).collect()
+}
+fn hidden(st: &State) -> Vec<&'static str> {
+    tiles::ALL.iter().map(|t| t.0).filter(|n| there(st, n) && !st.cfg.quick.tiles.iter().any(|t| t == n)).collect()
+}
+const HIDDEN_ROW: f32 = 74.0;
+
+fn main_height(st: &State, ctx: Ctx) -> f32 {
+    let parts = PAD * 2.0 + tiles::place(&shown(st, ctx), W - PAD * 2.0).1;
+    if st.arranging {
+        let rows = hidden(st).len().div_ceil(4) as f32;
+        return parts + 40.0 + if rows > 0.0 { 28.0 + rows * HIDDEN_ROW } else { 0.0 } + 22.0;
+    }
+    let icons = if st.arrow() { 0 } else { tray(st).len().div_ceil(TRAY_COLS) } as f32;
+    parts + if icons > 0.0 { 28.0 + icons * 42.0 + 8.0 } else { 0.0 } + 36.0
+}
+
+/// How a part looks as a small one, whatever it is.
+fn face(st: &State, name: &str) -> (char, &'static str) {
+    match name {
+        "wifi" => (net_glyph(st), if st.net.wifi.is_some() { "Wi-Fi" } else { tr("Network") }),
+        "bluetooth" => (g::BLUETOOTH, "Bluetooth"),
+        "sound" => (g::SPEAKER, tr("Sound")),
+        "power" => (g::SPEED, tr("Power")),
+        "brightness" => (g::SUN, tr("Brightness")),
+        "volume" => (volume_glyph(st), tr("Volume")),
+        "quiet" => (g::BELL, tr("Quiet")),
+        "focus" => (g::FOCUS, tr("Focus")),
+        "theme" => (g::BRUSH, if st.pal.dark { tr("Dark") } else { tr("Light") }),
+        "screenshot" => (g::PICTURE, tr("Screenshot")),
+        "picker" => (g::PICKER, tr("Colour picker")),
+        "night" => (g::NIGHT, tr("Night light")),
+        "cast" => (g::CAST, tr("Cast")),
+        "access" => (g::ACCESS, tr("Accessibility")),
+        "clipboard" => (g::PASTE, tr("Clipboard")),
+        "display" => (g::SCREEN, "Màn hình"),
+        "tasks" => (g::CPU, "Task Manager"),
+        "lock" => (g::LOCK, tr("Lock")),
+        "keyboard" => (g::KEYBOARD, "Bàn phím"),
+        _ => (g::SPEAKER, "Loa"),
+    }
+}
+
+/// One part as it works.
+fn part(ui: &mut Ui, name: &str, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let n = &st.net;
-    let row = a.cut_top(62.0).columns(2, 8.0);
-    let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
-    match n.wifi {
-        Some(on) if n.wireless || n.name.is_empty() => {
-            wide(ui, row[0], if on { net_glyph(st) } else { g::WIFI[0] }, "Wi-Fi", if on { name } else { tr("Off") }, on, Act::Wifi(!on), Some(Act::Open(What::Quick(Quick::Wifi))))
+    let (glyph, label) = face(st, name);
+    let url = |u: &str| (None, Act::Url(u.into()));
+    let (on, act) = match name {
+        "wifi" => {
+            let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
+            let page = || Act::Open(What::Quick(Quick::Wifi));
+            return match n.wifi {
+                Some(on) if n.wireless || n.name.is_empty() => wide(ui, r, if on { glyph } else { g::WIFI[0] }, "Wi-Fi", if on { name } else { tr("Off") }, on, Act::Wifi(!on), Some(page())),
+                w => wide(ui, r, glyph, tr("Network"), name, n.online, if w.is_some() { page() } else { Act::Url("ms-settings:network".into()) }, w.map(|_| page())),
+            };
         }
-        w => wide(
-            ui,
-            row[0],
-            net_glyph(st),
-            tr("Network"),
-            name,
-            n.online,
-            if w.is_some() { Act::Open(What::Quick(Quick::Wifi)) } else { Act::Url("ms-settings:network".into()) },
-            w.map(|_| Act::Open(What::Quick(Quick::Wifi))),
-        ),
-    }
-    let bt = n.bluetooth.unwrap_or(false);
-    let sub = match n.devices.iter().find(|d| d.connected) {
-        _ if n.bluetooth.is_none() => tr("Not available"),
-        _ if !bt => tr("Off"),
-        Some(d) => &d.name,
-        None => tr("On"),
-    };
-    wide(ui, row[1], g::BLUETOOTH, "Bluetooth", sub, bt, Act::Bluetooth(!bt), n.bluetooth.map(|_| Act::Open(What::Quick(Quick::Bluetooth))));
-    a.cut_top(8.0);
-    let row = a.cut_top(62.0).columns(2, 8.0);
-    let out = st.sound.devices.iter().find(|d| d.id == st.sound.device);
-    wide(
-        ui,
-        row[0],
-        if out.is_some_and(|d| d.headphones) { g::HEADPHONES } else { g::SPEAKER },
-        tr("Sound"),
-        out.map_or(tr("No output"), |d| &d.name),
-        !st.sound.muted && out.is_some(),
-        Act::Mute,
-        Some(Act::Open(What::Quick(Quick::Sound))),
-    );
-    let plan = st.mode.map(mode_name).or(st.plans.iter().find(|p| p.active).map(|p| p.name.as_str())).unwrap_or("");
-    let saver = st.battery.is_some_and(|b| b.saver) || st.mode == Some(Mode::Efficiency);
-    wide(ui, row[1], if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, Act::Open(What::Quick(Quick::Power)), Some(Act::Open(What::Quick(Quick::Power))));
-    a.cut_top(12.0);
-    if let Some(s) = brightness(st, ui.ctx) {
-        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
-        a.cut_top(10.0);
-    }
-    ui.slider(a.cut_top(38.0), if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
-    a.cut_top(10.0);
-
-    let focus = st.timer.as_ref().is_some_and(|t| t.focus);
-    let tiles: [(char, &str, Option<bool>, Act); 8] = [
-        (g::BELL, tr("Quiet"), Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
-        (g::FOCUS, tr("Focus"), Some(focus), if focus { Act::TimerStop } else { Act::Focus }),
-        (g::BRUSH, if c.dark { tr("Dark") } else { tr("Light") }, Some(c.dark), {
+        "bluetooth" => {
+            let bt = n.bluetooth.unwrap_or(false);
+            let sub = match n.devices.iter().find(|d| d.connected) {
+                _ if n.bluetooth.is_none() => tr("Not available"),
+                _ if !bt => tr("Off"),
+                Some(d) => &d.name,
+                None => tr("On"),
+            };
+            return wide(ui, r, glyph, label, sub, bt, Act::Bluetooth(!bt), n.bluetooth.map(|_| Act::Open(What::Quick(Quick::Bluetooth))));
+        }
+        "sound" => {
+            let out = st.sound.devices.iter().find(|d| d.id == st.sound.device);
+            let glyph = if out.is_some_and(|d| d.headphones) { g::HEADPHONES } else { glyph };
+            let sub = out.map_or(tr("No output"), |d| &d.name);
+            return wide(ui, r, glyph, label, sub, !st.sound.muted && out.is_some(), Act::Mute, Some(Act::Open(What::Quick(Quick::Sound))));
+        }
+        "power" => {
+            let plan = st.mode.map(mode_name).or(st.plans.iter().find(|p| p.active).map(|p| p.name.as_str())).unwrap_or("");
+            let saver = st.battery.is_some_and(|b| b.saver) || st.mode == Some(Mode::Efficiency);
+            let page = || Act::Open(What::Quick(Quick::Power));
+            return wide(ui, r, if saver { g::LEAF } else { glyph }, label, plan, saver, page(), Some(page()));
+        }
+        "brightness" => {
+            // While arranging it is there on every screen, whether it works here or not.
+            let s = brightness(st, ui.ctx);
+            return ui.slider(r, s.map_or(0.5, |s| s.level), Some(glyph), label, Slide::Brightness(s.map_or(ui.ctx.monitor, |s| s.monitor)));
+        }
+        "volume" => return ui.slider(r, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(glyph), label, Slide::Volume),
+        "quiet" => (Some(st.cfg.alerts.do_not_disturb), Act::Set(Rc::new(|c| c.alerts.do_not_disturb ^= true))),
+        "focus" => {
+            let focus = st.timer.as_ref().is_some_and(|t| t.focus);
+            (Some(focus), if focus { Act::TimerStop } else { Act::Focus })
+        }
+        "theme" => {
             let dark = c.dark;
-            Act::Set(Rc::new(move |c| c.look.theme = if dark { smooth_core::config::Theme::Light } else { smooth_core::config::Theme::Dark }))
-        }),
-        (g::PICTURE, tr("Screenshot"), None, Act::Url("ms-screenclip:".into())),
-        (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
-        (g::NIGHT, tr("Night light"), None, Act::Url("ms-settings:nightlight".into())),
-        (g::CAST, tr("Cast"), None, Act::Url("ms-settings-connectabledevices:devicediscovery".into())),
-        (g::ACCESS, tr("Accessibility"), None, Act::Url("ms-settings:easeofaccess".into())),
-    ];
-    let mut it = tiles.into_iter();
-    for _ in 0..2 {
-        for r in a.cut_top(66.0).columns(4, 8.0) {
-            if let Some((gl, l, on, act)) = it.next() {
-                small(ui, r, gl, l, on, act);
+            (Some(dark), Act::Set(Rc::new(move |c| c.look.theme = if dark { smooth_core::config::Theme::Light } else { smooth_core::config::Theme::Dark })))
+        }
+        "screenshot" => url("ms-screenclip:"),
+        "picker" => (None, Act::ColorPicker),
+        "night" => url("ms-settings:nightlight"),
+        "cast" => url("ms-settings-connectabledevices:devicediscovery"),
+        "access" => url("ms-settings:easeofaccess"),
+        "clipboard" => (None, Act::Open(What::Clips)),
+        "display" => url("ms-settings:display"),
+        "tasks" => url("taskmgr.exe"),
+        "lock" => (None, Act::Session(Session::Lock)),
+        "keyboard" => (None, Act::Open(What::Widget(Island::Keyboard))),
+        _ => (None, Act::Open(What::Widget(Island::Speakers))),
+    };
+    small(ui, r, glyph, label, on, act);
+}
+
+/// The one that is being dragged has a frame.
+fn held(ui: &Ui, name: &str, r: Rect) {
+    if ui.st.carried.as_ref().and_then(|c| c.strip_prefix(TILE)) == Some(name) {
+        ui.p.stroke(r, 16.0, 2.0, ui.c.text);
+    }
+}
+
+/// While arranging a part does not work: it can be dragged, and a click hides it or brings it back.
+fn movable(ui: &mut Ui, from: usize, name: &str, r: Rect, on: bool) {
+    let c = ui.c;
+    ui.out.spots.truncate(from);
+    held(ui, name, r);
+    let b = if tiles::kind(name) == Some(tiles::Kind::Slider) && on { rect(r.right() - 27.0, r.cy() - 8.0, 16.0, 16.0) } else { rect(r.right() - 21.0, r.y + 5.0, 16.0, 16.0) };
+    ui.p.fill(b, 8.0, c.text);
+    ui.p.icon(if on { g::REMOVE } else { g::ADD }, b, 8.5, c.solid);
+    let n = name.to_string();
+    let label = format!("{} {}", if on { "Ẩn" } else { "Hiện" }, face(ui.st, name).1);
+    ui.spot(r, &label, 16.0, Act::Set(Rc::new(move |c| tiles::switch(&mut c.quick.tiles, &n)))).drag = Some(format!("{TILE}{name}"));
+}
+
+fn main(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    if st.arranging {
+        let mut h = a.cut_top(40.0);
+        h.cut_bottom(8.0);
+        ui.button(h.cut_right(72.0), None, "Xong", Kind::Primary, Act::Arrange(false));
+        h.cut_right(8.0);
+        ui.button(h.cut_right(92.0), None, "Mặc định", Kind::Normal, Act::Set(Rc::new(|c| c.quick.tiles = tiles::first())));
+        ui.text("Sắp xếp", h.inset(4.0, 0.0), 15.0, 600, c.text);
+    }
+    let (parts, h) = tiles::place(&shown(st, ui.ctx), a.w);
+    for (name, r) in parts {
+        let (r, from) = (r.offset(a.x, a.y), ui.out.spots.len());
+        part(ui, name, r);
+        if st.arranging {
+            movable(ui, from, name, r, true);
+        } else if tiles::kind(name) != Some(tiles::Kind::Slider) {
+            // Those can be dragged at any time.
+            held(ui, name, r);
+            for s in &mut ui.out.spots[from..] {
+                (s.drag, s.alt) = (Some(format!("{TILE}{name}")), Act::Arrange(true));
             }
         }
-        a.cut_top(8.0);
     }
-    a.cut_top(4.0);
+    a.cut_top(h);
+    if st.arranging {
+        let rest = hidden(st);
+        if !rest.is_empty() {
+            ui.text("Đang ẩn", a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+        }
+        for row in rest.chunks(4) {
+            for (name, r) in row.iter().zip(a.cut_top(HIDDEN_ROW).columns(4, 8.0)) {
+                let (r, from) = (rect(r.x, r.y, r.w, 66.0), ui.out.spots.len());
+                let (glyph, label) = face(st, name);
+                small(ui, r, glyph, label, None, Act::None);
+                movable(ui, from, name, r, false);
+            }
+        }
+        ui.center("Kéo để đổi chỗ, bấm để ẩn hoặc hiện lại", a.cut_top(22.0), 12.0, 400, c.dim);
+        return;
+    }
     let icons = if st.arrow() { vec![] } else { tray(st) };
     if !icons.is_empty() {
         ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
@@ -216,6 +317,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     ui.icon_button(foot.cut_right(36.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
     ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
+    ui.icon_button(foot.cut_right(36.0), g::EDIT, "Sắp xếp bảng này", Act::Arrange(true)).tip = Some("Sắp xếp bảng này".into());
     if let Some(b) = &st.battery {
         ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, c.text);
         foot.cut_left(6.0);

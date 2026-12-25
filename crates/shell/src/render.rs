@@ -147,6 +147,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "windows" => What::Windows("Notes".into()),
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
+        "arrange" => {
+            st.arranging = true;
+            st.cfg.quick.tiles.retain(|t| t != "cast" && t != "power");
+            What::Quick(Quick::Main)
+        }
         "wifi" => What::Quick(Quick::Wifi),
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),

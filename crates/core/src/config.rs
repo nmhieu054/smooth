@@ -128,6 +128,7 @@ pub struct Config {
     pub look: Look,
     pub bar: Bar,
     pub home: Home,
+    pub quick: QuickCfg,
     pub weather: WeatherCfg,
     pub search: SearchCfg,
     pub alerts: Alerts,
@@ -207,6 +208,13 @@ pub struct Home {
     pub notifications: bool,
     pub calendar: bool,
     pub focus_minutes: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuickCfg {
+    /// What the quick settings show, in this order: see `tiles`.
+    pub tiles: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -332,6 +340,11 @@ impl Default for Home {
         Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
+impl Default for QuickCfg {
+    fn default() -> Self {
+        Self { tiles: crate::tiles::first() }
+    }
+}
 impl Default for WeatherCfg {
     fn default() -> Self {
         Self { town: None, units: Units::Celsius }
@@ -397,6 +410,7 @@ impl Config {
             look: section(&t, "look"),
             bar: section(&t, "bar"),
             home: section(&t, "home"),
+            quick: section(&t, "quick"),
             weather: section(&t, "weather"),
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
@@ -409,6 +423,7 @@ impl Config {
     }
     pub fn repair(&mut self) {
         crate::corner::repair(&mut self.bar.status);
+        crate::tiles::repair(&mut self.quick.tiles);
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {

@@ -244,6 +244,8 @@ pub enum Act {
     Copy(String),
     Town(Town),
     Set(Change),
+    /// Arrange the quick settings, or stop doing so.
+    Arrange(bool),
     Autostart(bool),
     ClaudeSetup,
     /// Ask for a new version now.
@@ -428,8 +430,10 @@ pub struct State {
     pub desk: Desk,
     /// The names of the icons in `tray`, for the corner.
     pub tray_names: Vec<String>,
-    /// What is being carried along the corner.
+    /// What is being carried along the corner, or in the quick settings.
     pub carried: Option<String>,
+    /// The parts of the quick settings are being arranged.
+    pub arranging: bool,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
@@ -536,6 +540,7 @@ impl State {
             desk: Desk::default(),
             tray_names: vec![],
             carried: None,
+            arranging: false,
             update: Update::default(),
             wallpaper: None,
             wallpapers: vec![],

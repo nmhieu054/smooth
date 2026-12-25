@@ -1563,6 +1563,7 @@ impl App {
                 self.st.now = util::local_now();
             }
             What::Quick(q) => {
+                self.st.arranging = false;
                 self.st.mode = power::mode();
                 self.st.plans = power::plans();
                 let _ = self.to.light.send(power::Cmd::Refresh);
@@ -1605,6 +1606,7 @@ impl App {
         self.close_menu();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
+        self.st.arranging = false;
         self.commit_field();
         self.set_field(None);
         self.forget_password();
