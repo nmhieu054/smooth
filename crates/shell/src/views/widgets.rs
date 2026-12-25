@@ -15,7 +15,6 @@ const PAD: f32 = 18.0;
 const TOP: usize = 6;
 /// A card with a number and its chart.
 const TRACE: f32 = 92.0;
-const DRIVE: f32 = 50.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
 
@@ -29,13 +28,11 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0).min(max))
         }
         What::Widget(i) => match i {
-            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + 68.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Memory => (340.0, PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 34.0 + TOP as f32 * 38.0),
             Island::Cpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 34.0 + TOP as f32 * 38.0).min(max)),
             Island::Gpu => (340.0, if st.stats.gpu.is_some() { PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 56.0 } else { 150.0 }),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
-            Island::Disk => {
-                (340.0, (PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 66.0 + if st.stats.drives.is_empty() { 0.0 } else { 34.0 + st.stats.drives.len() as f32 * DRIVE } + 40.0).min(max))
-            }
+            Island::Disk => (340.0, (PAD * 2.0 + 30.0 + 92.0 + TRACE + 12.0 + 28.0 + st.stats.disks.len().max(1) as f32 * 66.0 + 40.0).min(max)),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
@@ -85,23 +82,18 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
-            big(ui, &mut a, v, tr("in use"));
-            cells(ui, a.cut_top(56.0), &[("Cached", bytes(s.cached)), ("Committed", bytes(s.committed)), ("Limit", bytes(s.commit_limit))]);
+            load(ui, &mut a, v, tr("in use"), &st.past.memory);
+            let two = a.cut_top(TRACE).columns(2, 10.0);
             a.cut_top(12.0);
+            let part = |past, of: u64| newest(past, 60, |v| v / of.max(1) as f32);
+            trace(ui, two[0], "Cached", &bytes(s.cached), "", &part(&st.past.cached, s.mem_total), c.accent);
+            let full = s.committed as f32 / s.commit_limit.max(1) as f32;
+            trace(ui, two[1], "Committed", &bytes(s.committed), &format!("max {}", bytes(s.commit_limit)), &part(&st.past.committed, s.commit_limit), load_color(&c, full));
             top(ui, a, true);
         }
         Island::Cpu => {
-            title(ui, &mut a, tr("Processor"), "");
-            let mut r = a.cut_top(80.0);
-            a.cut_top(12.0);
-            ui.card(r);
-            r = r.inset(14.0, 12.0);
-            ui.text(&percent(st.stats.cpu), r.cut_left(86.0), 26.0, 600, c.text);
-            let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-            while h.len() < 60 {
-                h.insert(0, 0.0);
-            }
-            ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
+            title(ui, &mut a, tr("Processor"), &st.stats.cpu_name);
+            load(ui, &mut a, st.stats.cpu, tr("in use"), &st.cpu);
             let two = a.cut_top(TRACE).columns(2, 10.0);
             a.cut_top(12.0);
             match st.stats.celsius {
@@ -126,20 +118,13 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 return;
             };
             title(ui, &mut a, name, card.name.trim_start_matches("AMD ").trim_start_matches("NVIDIA "));
-            let mut r = a.cut_top(80.0);
-            a.cut_top(12.0);
-            ui.card(r);
-            r = r.inset(14.0, 12.0);
-            let q = r.cut_left(90.0);
-            ui.text(&percent(card.load), rect(q.x, q.y - 1.0, q.w, 32.0), 26.0, 600, c.text);
             let part = match card.busy {
                 Engine::Drawing => "3D",
                 Engine::Video => "Video",
                 Engine::Copy => "Copy",
                 Engine::Other => "Other",
             };
-            ui.text(part, rect(q.x, q.y + 35.0, q.w, 16.0), 11.5, 400, c.dim);
-            ui.p.chart(r, &newest(&st.past.gpu, 60, |v| v), 2.0, load_color(&c, card.load), true);
+            load(ui, &mut a, card.load, part, &st.past.gpu);
             let two = a.cut_top(TRACE).columns(2, 10.0);
             a.cut_top(12.0);
             heat(ui, two[0], card.celsius, &st.past.gpu_celsius, st.past.gpu_hottest, GPU_HIGH);
@@ -169,8 +154,19 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
         }
         Island::Disk => {
-            title(ui, &mut a, tr("Disks"), "");
-            a.cut_top(4.0);
+            let free = st.stats.disks.iter().map(|d| d.free).sum();
+            title(ui, &mut a, tr("Disks"), &format!("{} {}", bytes(free), tr("free")));
+            let busy = st.stats.busiest();
+            let letters = busy.filter(|d| d.load >= 0.01).map_or("Idle".into(), |d| d.letters.iter().map(|l| format!("{l}:")).collect::<Vec<_>>().join(" "));
+            load(ui, &mut a, busy.map_or(0.0, |d| d.load), &letters, &st.past.disk);
+            let two = a.cut_top(TRACE).columns(2, 10.0);
+            a.cut_top(12.0);
+            for (r, label, past) in [(two[0], "Read", &st.past.read), (two[1], "Write", &st.past.write)] {
+                // Below a megabyte a second it is as good as nothing.
+                let most = past.iter().copied().fold(1024.0 * 1024.0, f32::max);
+                trace(ui, r, label, &speed(past.back().copied().unwrap_or(0.0) as f64), "", &newest(past, 60, |v| v / most), c.accent);
+            }
+            ui.text("Free space", a.cut_top(28.0), 12.5, 600, c.dim);
             for d in &st.stats.disks {
                 let r = a.cut_top(66.0).inset(0.0, 4.0);
                 ui.card(r);
@@ -184,13 +180,6 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.p.fill(b, 3.5, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(7.0), b.h), 3.5, load_color(&c, v));
                 ui.spot(r, &name, 16.0, Act::Url(format!("{}:\\", d.letter)));
-            }
-            if !st.stats.drives.is_empty() {
-                ui.text("Activity", a.cut_top(28.0), 12.5, 600, c.dim);
-                a.cut_top(4.0);
-                for d in &st.stats.drives {
-                    drive(ui, a.cut_top(DRIVE), d);
-                }
             }
             a.cut_top(6.0);
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
@@ -236,22 +225,6 @@ fn cells(ui: &mut Ui, a: Rect, what: &[(&str, String); 3]) {
         ui.text(v, rect(q.x, q.y + 18.0, q.w, 20.0), 13.0, 600, c.text);
     }
 }
-/// What a drive does now: its letters may share one.
-fn drive(ui: &mut Ui, r: Rect, d: &smooth_platform::drives::Drive) {
-    let (st, c) = (ui.st, ui.c);
-    let mut q = r.inset(4.0, 6.0);
-    ui.right(&percent(d.load), q.cut_right(42.0), 13.0, 600, c.text);
-    let line = q.cut_right(70.0);
-    if let Some(p) = st.past.drives.iter().find(|p| p.0 == d.name && d.letters.first() == Some(&p.1)) {
-        ui.p.chart(line.inset(0.0, 6.0), &newest(&p.2, 60, |v| v), 1.6, load_color(&c, d.load), true);
-    }
-    q.cut_right(10.0);
-    let letters = d.letters.iter().map(|l| format!("{l}:")).collect::<Vec<_>>().join(" ");
-    let name = if d.name.is_empty() { letters } else { format!("{letters}  {}", d.name) };
-    ui.text(&name, rect(q.x, q.y, q.w, 18.0), 12.5, 600, c.text);
-    ui.text(&format!("Read {}  ·  Write {}", speed(d.read), speed(d.write)), rect(q.x, q.y + 20.0, q.w, 16.0), 11.5, 400, c.dim);
-}
-
 /// A number and how it came to be, in half the width of a panel.
 fn trace(ui: &mut Ui, r: Rect, label: &str, value: &str, note: &str, line: &[f32], col: Color) {
     let c = ui.c;
@@ -277,17 +250,17 @@ fn speed_of(ui: &mut Ui, r: Rect, now: f32, past: &std::collections::VecDeque<f3
     trace(ui, r, "Clock", &clock(now), "", &newest(past, 60, |v| v / top), col);
 }
 
-fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
+/// The first thing in a panel: how busy the part is, and was.
+fn load(ui: &mut Ui, a: &mut Rect, v: f32, what: &str, past: &std::collections::VecDeque<f32>) {
     let c = ui.c;
     let r = a.cut_top(80.0);
     a.cut_top(12.0);
     ui.card(r);
-    let mut q = r.inset(16.0, 0.0);
-    let ring = q.cut_left(56.0);
-    ui.p.ring(ring.cx(), ring.cy(), 24.0, 6.0, v, load_color(&c, v), c.track);
-    q.cut_left(16.0);
-    ui.text(&percent(v), rect(q.x, q.cy() - 25.0, q.w, 32.0), 26.0, 600, c.text);
-    ui.text(what, rect(q.x, q.cy() + 7.0, q.w, 18.0), 12.5, 400, c.dim);
+    let mut r = r.inset(14.0, 12.0);
+    let q = r.cut_left(90.0);
+    ui.text(&percent(v), rect(q.x, q.y - 1.0, q.w, 32.0), 26.0, 600, c.text);
+    ui.text(what, rect(q.x, q.y + 35.0, q.w, 16.0), 11.5, 400, c.dim);
+    ui.p.chart(r, &newest(past, 60, |v| v), 2.0, load_color(&c, v), true);
 }
 
 /// Small loads with a digit after the point, or everything would be 0%.

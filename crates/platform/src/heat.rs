@@ -10,6 +10,7 @@ use windows::Win32::System::Performance::*;
 use windows::Win32::System::Registry::*;
 
 const PLACE: PCWSTR = w!("Software\\HWiNFO64\\VSB");
+const CORE: &str = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0";
 /// HWiNFO leaves its last numbers behind when Windows shuts down.
 const STALE: i64 = 30;
 /// More readings than anybody selects.
@@ -72,6 +73,10 @@ impl Heat {
     }
 }
 
+pub fn processor() -> String {
+    sensors::processor(&crate::util::reg_text(HKEY_LOCAL_MACHINE, CORE, "ProcessorNameString").unwrap_or_default())
+}
+
 /// The clock of the processor, all cores together, as Task Manager has it.
 pub struct Clock {
     query: PDH_HQUERY,
@@ -85,7 +90,7 @@ impl Drop for Clock {
 }
 impl Clock {
     pub fn new() -> Option<Clock> {
-        let base = reg_u32(HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz")? as f32;
+        let base = reg_u32(HKEY_LOCAL_MACHINE, CORE, "~MHz")? as f32;
         let mut c = Clock { query: Default::default(), counter: Default::default(), base };
         unsafe {
             if PdhOpenQueryW(None, 0, &mut c.query) != 0 {

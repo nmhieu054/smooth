@@ -24,9 +24,26 @@ pub fn cpu(all: &[Reading]) -> Option<usize> {
     CPU.iter().find_map(|name| all.iter().position(|(label, value)| label.trim().eq_ignore_ascii_case(name) && degrees(value).is_some()))
 }
 
+/// “Ryzen 5 5600X” out of “AMD Ryzen 5 5600X 6-Core Processor”.
+pub fn processor(full: &str) -> String {
+    let s = full.replace("(R)", "").replace("(TM)", "");
+    let s = s.split(" @").next().unwrap_or_default().split(" with ").next().unwrap_or_default();
+    let s = s.split_once("Gen ").map_or(s, |(_, rest)| rest);
+    s.split_whitespace().filter(|w| !matches!(*w, "AMD" | "Intel" | "CPU" | "Processor") && !w.ends_with("-Core")).collect::<Vec<_>>().join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortens_processors() {
+        assert_eq!(processor("AMD Ryzen 5 5600X 6-Core Processor             "), "Ryzen 5 5600X");
+        assert_eq!(processor("AMD Ryzen 7 7840U with Radeon 780M Graphics"), "Ryzen 7 7840U");
+        assert_eq!(processor("Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz"), "Core i7-9700K");
+        assert_eq!(processor("13th Gen Intel(R) Core(TM) i5-13600K"), "Core i5-13600K");
+        assert_eq!(processor(""), "");
+    }
 
     #[test]
     fn reads_degrees() {

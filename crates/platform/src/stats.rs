@@ -20,6 +20,7 @@ pub struct Disk {
 pub struct Stats {
     /// 0–1.
     pub cpu: f32,
+    pub cpu_name: String,
     /// MHz, and degrees Celsius if a program that knows them tells.
     pub clock: Option<f32>,
     pub celsius: Option<f32>,
@@ -37,6 +38,11 @@ pub struct Stats {
     pub down: f64,
     pub up: f64,
 }
+impl Stats {
+    pub fn busiest(&self) -> Option<&crate::drives::Drive> {
+        self.drives.iter().max_by(|a, b| a.load.total_cmp(&b.load))
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
@@ -50,6 +56,7 @@ pub struct Sampler {
     net: Option<(u64, u64, Instant)>,
     per_process: std::collections::HashMap<u32, u64>,
     process_total: u64,
+    cpu_name: Option<String>,
     clock: Option<crate::heat::Clock>,
     heat: crate::heat::Heat,
     card: Option<crate::gpu::Card>,
@@ -105,6 +112,7 @@ impl Sampler {
         };
         Stats {
             cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 },
+            cpu_name: self.cpu_name.get_or_insert_with(crate::heat::processor).clone(),
             clock,
             celsius: self.heat.cpu(),
             gpu: self.gpu(),

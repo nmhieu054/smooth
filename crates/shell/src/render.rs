@@ -569,6 +569,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let disk = |letter, label: &str, free, total| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB };
     st.stats = os::stats::Stats {
         cpu: 0.41,
+        cpu_name: "Ryzen 5 5600X".into(),
         clock: Some(4475.0),
         celsius: Some(58.0),
         gpu: Some(os::gpu::Gpu {
@@ -602,7 +603,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         if let Some(g) = &mut s.gpu {
             (g.load, g.celsius, g.clock) = (0.4 + 0.3 * wave, 57.0 + 7.0 * wave, 1700.0 + 600.0 * wave);
         }
-        s.drives[0].load = 0.3 + 0.25 * wave;
+        s.mem_used = ((26.0 + wave) * GB as f32) as u64;
+        (s.drives[0].load, s.drives[0].read) = (0.3 + 0.25 * wave, 5e7 + 3e7 * wave as f64);
         st.past.add(&s);
     }
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
