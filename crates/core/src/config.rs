@@ -40,7 +40,10 @@ choice!(
     /// Where an AI account is shown.
     Seat { Bar, Panel, Hidden }
 );
-choice!(Glass { Live, Wallpaper, Solid });
+choice!(
+    /// `Clear` can be looked through, the others are frosted or plain.
+    Glass { Live, Clear, Wallpaper, Solid }
+);
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
@@ -50,6 +53,21 @@ choice!(Lang { Auto, En, Pl });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
+impl Look {
+    /// How much there is to clear glass: from 0 at the lowest tint to 1.
+    pub fn body(&self) -> f32 {
+        ((self.tint - 0.3) / 0.65).clamp(0.0, 1.0)
+    }
+    /// `solid`: Windows' transparency effects are off, so there is nothing to look through.
+    pub fn palette(&self, dark: bool, accent: Color, solid: bool) -> crate::color::Palette {
+        let p = crate::color::Palette::new(dark, accent, self.tint);
+        if self.glass == Glass::Clear && !solid {
+            p.clear(self.body())
+        } else {
+            p
+        }
+    }
+}
 impl Size {
     pub fn factor(self) -> f32 {
         match self {

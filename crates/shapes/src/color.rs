@@ -143,6 +143,23 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// How much of clear glass is the blur; the rest is what is behind it, sharp.
+    pub fn clear_blur(body: f32) -> f32 {
+        0.76 + 0.24 * body.clamp(0.0, 1.0)
+    }
+    /// For glass that is looked through: `body` from 0, almost none, to 1. What carries text gets
+    /// stronger, because there is less behind it.
+    pub fn clear(self, body: f32) -> Self {
+        let b = body.clamp(0.0, 1.0).powi(2);
+        let tint = (self.tint.0.alpha(0.22 + 0.44 * b), self.tint.1.alpha(0.26 + 0.46 * b));
+        if self.dark {
+            let w = |a| Color::WHITE.alpha(a);
+            Self { tint, dim: w(0.84), faint: w(0.66), card: w(0.10), well: w(0.09), track: w(0.19), rim: w(0.55), ..self }
+        } else {
+            let k = |a| Color::BLACK.alpha(a);
+            Self { tint: (self.tint.0.alpha(0.54 + 0.36 * b), self.tint.1.alpha(0.58 + 0.36 * b)), dim: k(0.72), faint: k(0.56), rim: Color::WHITE.alpha(0.9), ..self }
+        }
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);
@@ -205,6 +222,23 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clear_glass_carries_text() {
+        for dark in [true, false] {
+            let p = Palette::new(dark, rgb(0x9ccc55), 0.62);
+            let thin = p.clear(0.0);
+            let half = p.clear(0.5);
+            assert!(thin.tint.0.a < half.tint.0.a && half.tint.0.a < p.tint.0.a);
+            // The worst that can be behind it, as the compositor shows it: dark glass holds white back to 0.4.
+            for body in [0.0, 0.5, 1.0] {
+                let (p, blur) = (p.clear(body), Palette::clear_blur(body));
+                let behind = if dark { 0.4 * blur + (1.0 - blur) } else { 0.0 };
+                let seen = Color { r: behind, g: behind, b: behind, a: 1.0 }.mix(p.tint.0.alpha(1.0), p.tint.0.a);
+                let text = p.text.contrast(seen);
+                assert!(text > 4.5, "dark {dark}, body {body}: {text}");
+            }
+        }
+    }
     #[test]
     fn hsl_round_trip() {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {

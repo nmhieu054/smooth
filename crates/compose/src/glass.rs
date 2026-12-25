@@ -32,6 +32,8 @@ pub fn span(d: Duration) -> TimeSpan {
 pub enum Backdrop {
     /// What is behind the window, blurred live by the compositor.
     Live,
+    /// The same, but it can be seen through as well. How much of it is the blur.
+    Clear(f32),
     /// The wallpaper, blurred once. Placed at the origin of the overlay.
     Wallpaper(CompositionBrush),
     Solid,
@@ -48,7 +50,9 @@ impl GlassStyle {
         let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
-        let px = shadow_pixels(n, reach, corner, strength);
+        // Through clear glass its own shadow would be seen.
+        let hollow = matches!(backdrop, Backdrop::Clear(_));
+        let px = shadow_pixels(n, reach, corner, strength, hollow);
         let layer = gfx.layer()?;
         layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
         layer.stretch()?;
@@ -81,7 +85,7 @@ fn dark_glass(c: &Compositor) -> Result<CompositionEffectBrush> {
     dimmed().or_else(|_| live(c, SATURATION))
 }
 
-fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
+fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, hollow: bool) -> Vec<u8> {
     let half = n as f32 / 2.0;
     let edge = half - reach;
     let mut out = Vec::with_capacity((n * n * 4) as usize);
@@ -93,7 +97,7 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
             // A wide soft fall-off plus a tight contact shadow.
             let soft = (1.0 - (d / reach + 0.12).clamp(0.0, 1.0)).powi(3) * 0.62;
             let tight = (1.0 - (d / (reach * 0.22)).clamp(0.0, 1.0)).powi(2) * 0.30;
-            let a = ((soft + tight) * strength).clamp(0.0, 1.0);
+            let a = ((soft + tight) * strength).clamp(0.0, 1.0) * if hollow { (d + 0.5).clamp(0.0, 1.0) * 0.6 } else { 1.0 };
             out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
         }
     }
@@ -116,6 +120,8 @@ pub struct Glass {
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
+    /// Light caught by the edge of clear glass, on the inside.
+    shine: ShapeVisual,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
@@ -130,6 +136,8 @@ pub struct Glass {
     frost: RefCell<Option<SpriteVisual>>,
 }
 
+/// Bands along the edge, laid over each other: how wide in units of the interface, how bright.
+const SHINE: [(f32, f32); 4] = [(3.0, 0.34), (8.0, 0.10), (16.0, 0.06), (28.0, 0.035)];
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
 impl Glass {
@@ -166,6 +174,10 @@ impl Glass {
             v.StartAnimation(h!("Size"), &size)?;
             body.Children()?.InsertAtTop(v)?;
         }
+        let shine = c.CreateShapeVisual()?;
+        shine.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
+        shine.SetIsVisible(false)?;
+        body.Children()?.InsertAtTop(&shine)?;
         let content = c.CreateContainerVisual()?;
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
@@ -179,6 +191,9 @@ impl Glass {
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
         shape.SetStrokeThickness(1.0)?;
         rim.Shapes()?.Append(&shape)?;
+        for _ in SHINE {
+            shine.Shapes()?.Append(&c.CreateSpriteShapeWithGeometry(&line)?)?;
+        }
 
         let kids = root.Children()?;
         kids.InsertAtTop(&shadow)?;
@@ -194,6 +209,7 @@ impl Glass {
             tint,
             shadow,
             rim,
+            shine,
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
@@ -226,15 +242,21 @@ impl Glass {
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
         match &s.backdrop {
-            Backdrop::Live => {
+            Backdrop::Live | Backdrop::Clear(_) => {
                 // Raw blur washes colours out; put some life back.
                 self.backdrop.SetBrush(&if p.dark { dark_glass(c) } else { live(c, 1.35) }?)?;
             }
             Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
         }
+        let clear = if let Backdrop::Clear(blur) = s.backdrop { Some(blur) } else { None };
+        self.backdrop.SetOpacity(clear.unwrap_or(1.0))?;
+        self.shine.SetIsVisible(clear.is_some())?;
+        if clear.is_some() {
+            self.shine(s.shadow_reach / 34.0)?;
+        }
         if let Some(f) = &*self.frost.borrow() {
-            let live = matches!(s.backdrop, Backdrop::Live);
+            let live = matches!(s.backdrop, Backdrop::Live | Backdrop::Clear(_));
             if live {
                 let src = CompositionEffectSourceParameter::Create(h!("below"))?;
                 let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
@@ -270,13 +292,34 @@ impl Glass {
 
         self.shadow.SetBrush(&s.shadow)?;
         let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
+        self.shadow.StartAnimation(
+            h!("Offset"),
+            &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", if clear.is_some() { 0.0 } else { (r * 0.18).round() })))?,
+        )?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+    }
+
+    /// Light comes from the upper left and leaves at the lower right.
+    fn shine(&self, scale: f32) -> Result<()> {
+        let c = &self.gfx.compositor;
+        for (i, (wide, bright)) in SHINE.into_iter().enumerate() {
+            let b = c.CreateLinearGradientBrush()?;
+            b.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+            b.SetEndPoint(Vector2 { X: 1.0, Y: 1.0 })?;
+            for (at, part) in [(0.0, 1.0), (0.35, 0.25), (0.65, 0.2), (1.0, 0.75)] {
+                b.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, ui_color(Color::WHITE.alpha(bright * part)))?)?;
+            }
+            let shape = self.shine.Shapes()?.GetAt(i as u32)?.cast::<CompositionSpriteShape>()?;
+            shape.SetStrokeThickness(wide * scale)?;
+            shape.SetStrokeBrush(&b)?;
+        }
+        Ok(())
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
+        self.shine.SetSize(s)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 
