@@ -3,6 +3,22 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.0
+
+### New
+
+- The quick settings can be arranged. Drag a part to another place, or out of the panel to hide it. The pen at the bottom shows what is
+  hidden, six new parts among it: clipboard, display settings, Task Manager, lock, keyboard and speakers.
+- Clear glass: what is behind it can be seen through it, and it has no line around it. Choose *Trong* as the *Background* under *Look* in
+  the settings. *Tint* says how clear it is. Over a page full of text a little more tint makes the panels easier to read.
+
+### Better
+
+- The arrow beside the clock opens its list above the bar, and the clock stays in sight. With the arrow there, the quick settings leave
+  those programs out.
+- *Clear everything* stands beside the heading of the notifications when they are the only list in the home panel.
+- White text is easier to read when there is a white window behind dark glass.
+
 ## 0.5.0
 
 The first version of this fork. It has everything of Smooth 0.4.1, what was added to the original since then, and this:

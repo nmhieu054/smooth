@@ -10,7 +10,7 @@
 Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
-> **State: 0.5, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
+> **State: 0.6, early.** It runs, and it is careful with your taskbar, but it has been used on very few computers so
 > far. `smooth --try` starts it next to the normal taskbar and changes nothing.
 
 ## What it does
@@ -83,8 +83,10 @@ To show the bar on the main monitor alone, turn off *Settings → Bar → On eve
 
 - **The clock and status in the right corner**, while the other islands stay in the middle. What stands there is yours to arrange: drag
   things to another place, off the bar to hide them, and icons of programs in the background down from their list.
-- **An arrow beside the clock** opens the programs in the background. <kbd>Shift</kbd>+right click leaves an icon out of the list.
+- **An arrow beside the clock** opens the programs in the background, in a list that floats above the bar. <kbd>Shift</kbd>+right click leaves an icon out of the list.
 - **Home at the clock, music in the pill.** A click on the clock opens the home panel in the corner; the pill opens only the player.
+- **Quick settings you can arrange**: drag a part to another place, or out of the panel to hide it. The pen at the bottom shows what is hidden.
+- **Clear glass**, which can be seen through. Choose *Trong* as the *Background* under *Look*; *Tint* says how clear it is.
 - **The same size on every screen**, worked out from the real dots per inch of each.
 - **A taller home panel**, where the screen has room.
 - **Islands for a FuryCube F75 keyboard and a pair of speakers**, for those who have the service that belongs to them.
