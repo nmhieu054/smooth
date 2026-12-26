@@ -685,6 +685,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
             tool: true,
             mixer: true,
             tunes_itself: true,
+            tuned: Some(desk::Tuned { at: 1_798_306_200, ok: true, how: "Bấm tay".into() }),
             eq: Some(true),
             delay: 112,
             list: [("XB100", 1, 0.0), ("XB10", 2, -3.5)].map(|(n, bus, g)| desk::Speaker { name: n.into(), bus, connected: true, gain: Some(g), muted: false }).into(),

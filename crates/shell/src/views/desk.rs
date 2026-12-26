@@ -5,11 +5,14 @@ use crate::ui::*;
 use serde_json::json;
 use smooth_core::color::rgb;
 use smooth_core::config::Island;
+use smooth_core::date::{minutes, Date};
 use smooth_core::desk::{Desk, Speaker, Speakers, COLOURS, DELAY, GAIN, STYLES};
 use smooth_core::{rect, Rect};
 
 const ROW: f32 = 40.0;
 const SLIDER: f32 = 58.0;
+/// When the speakers were brought into step last, in two lines.
+const LAST: f32 = 46.0;
 const TILE: f32 = 58.0;
 
 fn ready(st: &State, i: Island) -> bool {
@@ -28,7 +31,7 @@ pub fn size(st: &State, i: Island) -> (f32, f32) {
             let dials = d.light().map_or(0.0, |l| if l.colour.is_some() { 50.0 } else { 0.0 } + [l.brightness, l.speed].iter().flatten().count() as f32 * SLIDER);
             TILE * 2.0 + 28.0 + d.lights.len().div_ceil(2) as f32 * ROW + dials
         }
-        _ => d.speakers.as_ref().map_or(0.0, |s| s.list.len() as f32 * 78.0) + TILE * 2.0 + SLIDER + 8.0 + 44.0,
+        _ => d.speakers.as_ref().map_or(0.0, |s| s.list.len() as f32 * 78.0) + TILE * 2.0 + SLIDER + 8.0 + LAST + 44.0,
     };
     (400.0, 36.0 + 34.0 + wrong + h)
 }
@@ -172,6 +175,33 @@ fn speakers(ui: &mut Ui, s: &Speakers, mut a: Rect) {
     let eq = s.eq == Some(true);
     wide(ui, t[2], g::SPEED, "EQ XB10", "Cắt bass 120 Hz", eq, set("eq10", !eq), None);
     wide(ui, t[3], g::SPEAKER, "Mở tab Loa", "Trong app F75", false, Act::DeskApp(true), None);
+    let mut l = a.cut_top(LAST);
+    let (when, right, col) = match &s.tuned {
+        _ if s.tuning => ("Đang căn hoặc sắp căn…".to_string(), "", c.dim),
+        None => ("Chưa căn lần nào".to_string(), "", c.dim),
+        Some(t) => {
+            let at = smooth_platform::util::to_local(t.at);
+            let d = Date::of(at);
+            let day = match Date::of(ui.st.now).days() - d.days() {
+                0 => "hôm nay".to_string(),
+                1 => "hôm qua".to_string(),
+                _ => format!("{:02}/{:02}", d.d, d.m),
+            };
+            let time = minutes(at);
+            let when = format!("Lần căn gần nhất: {:02}:{:02} {day}", time / 60, time % 60);
+            if t.ok {
+                (when, "Thành công", c.dim)
+            } else {
+                (when, "Chưa đổi được", c.warn)
+            }
+        }
+    };
+    let mut top = l.cut_top(18.0);
+    ui.right(right, top.cut_right(100.0), 12.0, 400, col);
+    ui.text(&when, top, 12.0, 400, c.text);
+    if let Some(t) = s.tuned.as_ref().filter(|_| !s.tuning) {
+        ui.text(&t.how, l.cut_top(18.0), 12.0, 400, c.dim);
+    }
     let b = a.cut_top(36.0).columns(2, 8.0);
     ui.button(b[0], None, if s.tuning { "Đang căn…" } else { "Căn lại ngay" }, Kind::Primary, if s.tuning { Act::None } else { say(json!({"cmd": "speaker_cmd", "action": "calibrate"})) });
     // The mixer starts its sound anew, for when it crackles or a speaker stays silent. Its window stays hidden.

@@ -44,12 +44,32 @@ pub struct Speaker {
     pub gain: Option<f32>,
     pub muted: bool,
 }
+/// The last time the speakers were brought into step.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tuned {
+    /// Seconds since 1970, UTC.
+    pub at: i64,
+    pub ok: bool,
+    /// By hand or by itself, and why.
+    pub how: String,
+}
+/// The tool has a few words for it: “bấm tay”, “bật máy”, “loa kết nối lại”, “tự căn khi …”.
+fn how(reason: &str) -> String {
+    match reason {
+        "bấm tay" => "Bấm tay".into(),
+        // All it remembers after it was started anew.
+        "" | "lần trước" => "Từ trước khi công cụ loa khởi động lại".into(),
+        "lỗi" => "Gặp lỗi khi đo".into(),
+        r => format!("Tự động: {}", r.strip_prefix("tự căn ").unwrap_or(r)),
+    }
+}
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Speakers {
     /// The tool in the notification area that looks after them.
     pub tool: bool,
     pub mixer: bool,
     pub tuning: bool,
+    pub tuned: Option<Tuned>,
     pub tunes_itself: bool,
     pub kept_awake: bool,
     pub eq: Option<bool>,
@@ -137,6 +157,7 @@ impl Desk {
                     tool: flag(&v["tray"]),
                     mixer: flag(&v["vm"]),
                     tuning: flag(&v["cal_running"]) || flag(&v["cal_due"]),
+                    tuned: v["cal_last"].as_array().and_then(|l| Some(Tuned { at: l.first()?.as_f64()? as i64, ok: flag(l.get(1)?), how: how(l.get(2)?.as_str()?) })),
                     tunes_itself: flag(&v["cal_auto"]),
                     kept_awake: flag(&v["fake_on"]),
                     eq: v["eq10"].as_bool(),
@@ -195,6 +216,12 @@ mod tests {
             json!({"tray": true, "vm": true, "cal_due": 1798210911.6, "eq10": true, "delay10": 112.4, "speakers": [{"name": "XB10", "bus": 2, "connected": true, "gain": -3.5, "mute": null}]}),
         );
         let s = d.speakers.unwrap();
+        assert_eq!(s.tuned, None);
+        for (reason, says) in [("bấm tay", "Bấm tay"), ("bật máy", "Tự động: bật máy"), ("tự căn khi đang nghe, lệch 12 ms", "Tự động: khi đang nghe, lệch 12 ms")] {
+            let mut d = Desk::default();
+            told(&mut d, "speaker_state", json!({"tray": true, "cal_last": [1798306200.7, true, reason]}));
+            assert_eq!(d.speakers.unwrap().tuned, Some(Tuned { at: 1798306200, ok: true, how: says.into() }));
+        }
         assert_eq!((s.tuning, s.eq, s.delay, s.list[0].gain, s.list[0].muted), (true, Some(true), 112, Some(-3.5), false));
     }
     #[test]
