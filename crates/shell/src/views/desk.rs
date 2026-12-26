@@ -174,5 +174,6 @@ fn speakers(ui: &mut Ui, s: &Speakers, mut a: Rect) {
     wide(ui, t[3], g::SPEAKER, "Mở tab Loa", "Trong app F75", false, Act::DeskApp(true), None);
     let b = a.cut_top(36.0).columns(2, 8.0);
     ui.button(b[0], None, if s.tuning { "Đang căn…" } else { "Căn lại ngay" }, Kind::Primary, if s.tuning { Act::None } else { say(json!({"cmd": "speaker_cmd", "action": "calibrate"})) });
-    ui.button(b[1], None, "Hiện Voicemeeter", Kind::Normal, say(json!({"cmd": "speaker_cmd", "action": "show_vm", "show": true})));
+    // The mixer starts its sound anew, for when it crackles or a speaker stays silent. Its window stays hidden.
+    ui.button(b[1], None, "Khởi động lại âm thanh", Kind::Normal, say(json!({"cmd": "speaker_cmd", "action": "restart_engine"})));
 }
