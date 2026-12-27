@@ -8,7 +8,6 @@ use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
-use smooth_core::config::Edge;
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Spring};
 use std::collections::{BTreeMap, HashMap};
@@ -441,7 +440,7 @@ impl Page {
             match &s.draw {
                 Drawn::Dot(col) => {
                     if live.dot.is_none() {
-                        let f = Frame::new(cx.gfx, (self.size.w * 4.0, self.size.h * 2.0), 0.0, *col)?;
+                        let f = Frame::new(cx.gfx, if cx.ctx.dock.upright() { (self.size.w * 2.0, self.size.h * 4.0) } else { (self.size.w * 4.0, self.size.h * 2.0) }, 0.0, *col)?;
                         kids.InsertAtBottom(&f.visual)?;
                         live.dot = Some(f);
                     }
@@ -473,13 +472,14 @@ impl Page {
                     }
                     if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if s.draw == Drawn::Mark { r.h / 2.0 } else { self.ground(cx, r.h) };
-                        l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
+                        let (x, y) = if s.draw == Drawn::Mark { (0.5, 0.5) } else { cx.ctx.dock.anchor() };
+                        l.visual.SetCenterPoint(Vector3 { X: r.w * x, Y: r.h * y, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
-                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
+                        let (x, y) = cx.ctx.dock.anchor();
+                        holder.SetCenterPoint(Vector3 { X: r.w * x, Y: r.h * y, Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
+                            cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH, cx.ctx.dock.upright())?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
@@ -510,26 +510,21 @@ impl Page {
         self.out.sprites = list;
         Ok(())
     }
-    /// Put a held sprite under the pointer.
-    pub fn carry(&self, key: &str, x: f32, k: f32) -> Result<()> {
+    /// Put a held sprite under the pointer, `x` along the page.
+    pub fn carry(&self, cx: &Cx, key: &str, x: f32) -> Result<()> {
+        let k = cx.scale;
         if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
-            glide(&l.0, ((x - s.r.w / 2.0) * k).round(), (s.r.y * k).round(), None)?;
+            let (x, y) = if cx.ctx.dock.upright() { (s.r.x, x - s.r.h / 2.0) } else { (x - s.r.w / 2.0, s.r.y) };
+            glide(&l.0, (x * k).round(), (y * k).round(), None)?;
         }
         Ok(())
     }
 
-    /// The side of a picture that is towards the edge of the screen.
-    fn ground(&self, cx: &Cx, h: f32) -> f32 {
-        if cx.st.cfg.bar.edge == Edge::Bottom {
-            h
-        } else {
-            0.0
-        }
-    }
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
         let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
-        let up = if cx.st.cfg.bar.edge == Edge::Bottom { cx.scale } else { -cx.scale };
+        let (dx, dy) = cx.ctx.dock.inward(cx.scale);
+        let (up, side) = (-(dx + dy), cx.ctx.dock.upright());
         let v: Visual = l.visual.cast()?;
         match p {
             _ if cx.motion.reduced => Ok(()),
@@ -537,19 +532,21 @@ impl Page {
             Poke::Up => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             // A smaller hop takes less time.
-            Poke::Hop(high) => play::hop(&v, high * up, cx.motion.hop().mul_f32((high / LEAP).sqrt().min(1.0))),
-            Poke::Dip => play::dip(&v, 7.0 * up, cx.motion.bounce()),
+            Poke::Hop(high) => play::hop(&v, high * up, side, cx.motion.hop().mul_f32((high / LEAP).sqrt().min(1.0))),
+            Poke::Dip => play::dip(&v, 7.0 * up, side, cx.motion.bounce()),
         }
     }
-    /// The pictures come out one after another, starting at the pointer. `x` is where that is on the page.
+    /// The pictures come out one after another, starting at the pointer. `x` is where that is along the page.
     pub fn emerge(&self, cx: &Cx, x: f32, after: Duration) -> Result<()> {
-        let down = if cx.st.cfg.bar.edge == Edge::Bottom { 30.0 } else { -30.0 } * cx.scale;
+        let dock = cx.ctx.dock;
+        let (dx, dy) = dock.inward(-30.0 * cx.scale);
+        let (name, down) = if dock.upright() { (h!("Offset.X"), dx) } else { (h!("Offset.Y"), dy) };
         for l in self.sprites.values().filter(|l| l.sprite.magnify) {
             let Some((_, p)) = &l.pic else { continue };
-            let far = (l.sprite.r.cx() - x).abs();
+            let far = (dock.mid(l.sprite.r) - x).abs();
             let after = after + cx.motion.wave(far * 2.2);
             let on = cx.motion.emerge((1.0 - far / 400.0).max(0.0));
-            go(&p.visual, h!("Offset.Y"), on.map(|_| down), 0.0, on, after)?;
+            go(&p.visual, name, on.map(|_| down), 0.0, on, after)?;
             scale(&p.visual, on.map(|_| 0.3), 1.0, on, after)?;
         }
         Ok(())
@@ -780,17 +777,17 @@ impl Surface {
         }
         glass.style(style, &cx.st.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, cx.ctx, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
-        Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r.h) * cx.scale }
+        Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r) * cx.scale }
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
-        let key = views::key(cx.st, what);
+        let key = views::key(cx.st, cx.ctx, what);
         let mut change = views::change(&self.key, &key);
         let other = self.what != *what;
         if change == views::Change::InPlace && other && !views::flows(&self.what, what) {

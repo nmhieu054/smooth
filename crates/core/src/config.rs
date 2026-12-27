@@ -17,6 +17,10 @@ macro_rules! choice {
 
 choice!(Edge { Bottom, Top });
 choice!(
+    /// Where the bar is on the screens besides the main one.
+    Others { Same, Right }
+);
+choice!(
     /// When the bar leaves by itself.
     Hide { Never, Covered, Always }
 );
@@ -198,6 +202,7 @@ pub struct Look {
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
+    pub others: Others,
     pub order: Vec<Island>,
     /// The clock and status sit in the right corner, the others stay in the middle.
     pub status_in_corner: bool,
@@ -339,6 +344,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
+            others: Others::Same,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             status_in_corner: false,
             status: crate::corner::OWN.map(String::from).into(),
@@ -496,6 +502,8 @@ mod tests {
     fn older_files_keep_their_look() {
         let c = Config::parse("[general]\nsize = \"large\"\n[bar]\nedge = \"top\"\n");
         assert!(!c.general.same_size && !c.bar.status_in_corner);
+        assert_eq!((c.bar.edge, c.bar.others), (Edge::Top, Others::Same));
+        assert_eq!(Config::parse("[bar]\nothers = \"right\"\n").bar.others, Others::Right);
         let c = Config::parse("[general]\nsame_size = true\n[bar]\nstatus_in_corner = true\n");
         assert!(c.general.same_size && c.bar.status_in_corner);
     }

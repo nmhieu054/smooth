@@ -181,12 +181,64 @@ pub struct Ui<'a, 'p> {
     pub ctx: Ctx,
 }
 
+/// The edge of a screen the bar is at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dock {
+    #[default]
+    Bottom,
+    Top,
+    /// The bar stands upright.
+    Right,
+}
+impl Dock {
+    pub fn of(bar: &smooth_core::config::Bar, main: bool) -> Dock {
+        use smooth_core::config::{Edge, Others};
+        match (bar.others, bar.edge) {
+            (Others::Right, _) if !main => Dock::Right,
+            (_, Edge::Bottom) => Dock::Bottom,
+            (_, Edge::Top) => Dock::Top,
+        }
+    }
+    pub fn upright(self) -> bool {
+        self == Dock::Right
+    }
+    /// How far along the bar a point is.
+    pub fn along(self, (x, y): (f32, f32)) -> f32 {
+        if self.upright() {
+            y
+        } else {
+            x
+        }
+    }
+    /// The middle of something, along the bar.
+    pub fn mid(self, r: Rect) -> f32 {
+        self.along((r.cx(), r.cy()))
+    }
+    /// The way from the edge into the screen.
+    pub fn inward(self, by: f32) -> (f32, f32) {
+        match self {
+            Dock::Bottom => (0.0, -by),
+            Dock::Top => (0.0, by),
+            Dock::Right => (-by, 0.0),
+        }
+    }
+    /// The point of a piece of glass that stays while it grows away from the edge.
+    pub fn anchor(self) -> (f32, f32) {
+        match self {
+            Dock::Bottom => (0.5, 1.0),
+            Dock::Top => (0.5, 0.0),
+            Dock::Right => (1.0, 0.5),
+        }
+    }
+}
+
 /// What depends on the screen the view is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
     pub monitor: isize,
+    pub dock: Dock,
     pub w: f32,
     pub h: f32,
 }

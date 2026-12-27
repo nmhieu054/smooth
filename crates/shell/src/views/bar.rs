@@ -15,6 +15,8 @@ use smooth_core::{rect, Rect};
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
+/// How wide the islands of an upright bar are; the pill is as wide as it is high elsewhere.
+pub const V: f32 = 44.0;
 const ICON: f32 = 26.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
@@ -24,30 +26,47 @@ const SHOT_GAP: f32 = 6.0;
 pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
-/// Lays things out from left to right. Without a painter it only measures.
+/// Lays things out from left to right, or from the top down. Without a painter it only measures.
 struct Flow<'u, 'a, 'p> {
     ui: Option<&'u mut Ui<'a, 'p>>,
     sh: &'u Shared,
     c: Palette,
+    /// How far along it has got, and how much room there is across.
     x: f32,
     h: f32,
+    down: bool,
 }
 impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
-        let r = rect(self.x, 0.0, w, self.h);
+        let r = self.part(self.x, w, 0.0);
         if let Some(ui) = &mut self.ui {
             f(ui, r);
         }
         self.x += w;
     }
+    /// A stretch of it, with some space left on both sides.
+    fn part(&self, from: f32, len: f32, side: f32) -> Rect {
+        if self.down {
+            rect(side, from, self.h - side * 2.0, len)
+        } else {
+            rect(from, side, len, self.h - side * 2.0)
+        }
+    }
     fn gap(&mut self, w: f32) {
         self.x += w;
+    }
+    /// One space where things stand side by side, another where they stand below each other.
+    fn space(&mut self, across: f32, down: f32) {
+        self.x += if self.down { down } else { across };
     }
     fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
         self.sized(s, s, size, weight, col);
     }
     /// Text in the space `like` would take, so that the island does not twitch with every digit.
     fn sized(&mut self, s: &str, like: &str, size: f32, weight: u16, col: Color) {
+        if self.down {
+            return self.add((size * 1.3).ceil(), |ui, r| ui.center(s, r.inset(0.0, -2.0), size, weight, col));
+        }
         let w = self.sh.measure(s, size, weight, None).0.max(self.sh.measure(like, size, weight, None).0).ceil() + 1.0;
         self.add(w, |ui, r| ui.text(s, r, size, weight, col));
     }
@@ -57,10 +76,25 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
 }
 
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
+    let down = down(st, ctx, i);
+    let h = match i {
+        Island::Pill if !down => pill_height(st),
+        Island::Pill => PILL_H,
+        _ if down => V,
+        _ => H,
+    };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h, down };
     island(&mut f, st, ctx, i);
-    (f.x.ceil(), h)
+    if down {
+        (h, f.x.ceil())
+    } else {
+        (f.x.ceil(), h)
+    }
+}
+/// Whether an island is laid out from the top down. What the pill shows for a moment and has to be
+/// read lies on its side and reaches into the screen.
+fn down(st: &State, ctx: Ctx, i: Island) -> bool {
+    ctx.dock.upright() && !(i == Island::Pill && matches!(st.pill(), Pill::Toast | Pill::Shot | Pill::Code) || i == Island::Pill && st.tells_track())
 }
 fn pill_height(st: &State) -> f32 {
     match st.pill() {
@@ -69,18 +103,36 @@ fn pill_height(st: &State) -> f32 {
     }
 }
 pub fn draw(ui: &mut Ui, i: Island) {
-    let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
+    let (st, ctx, c, a) = (ui.st, ui.ctx, ui.c, ui.p.area());
+    let down = down(st, ctx, i);
+    let h = if down { a.w } else { a.h };
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
-        let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
+        let s = ui.spot(a, &whole.0, h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
-        s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
+        s.tip = (i == Island::Ai && (down || st.cfg.ai.detail == Detail::Rings)).then(|| s.detail.clone());
+        if i == Island::Pill && down {
+            s.tip = unsaid(st);
+        }
     }
-    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h, down }, st, ctx, i);
+}
+
+/// What the pill of an upright bar has no room for: said when it is pointed at.
+fn unsaid(st: &State) -> Option<String> {
+    match st.pill() {
+        Pill::Media => st.track.as_ref().map(|t| if t.artist.is_empty() { t.title.clone() } else { format!("{} – {}", t.title, t.artist) }),
+        Pill::Next(i) => st.events.get(i).map(|e| e.title.clone()),
+        Pill::Agents => match st.busy_agents()[..] {
+            [a] => Some(a.title.clone()),
+            _ => None,
+        },
+        Pill::Idle => Some(greeting(st)),
+        _ => None,
+    }
 }
 
 /// What an island says, in words.
@@ -231,13 +283,20 @@ fn ring(f: &mut Flow, v: f32, glyph: char, col: Color, line: Color) {
 fn busy(speed: f64) -> f32 {
     ((speed.max(1.0) / 1e4).log10() / 4.0).clamp(0.0, 1.0) as f32
 }
+/// A number with its unit, below each other: `1.5 GB`.
+fn stacked(f: &mut Flow, s: &str, mark: &str) {
+    let c = f.c;
+    let (number, unit) = s.split_once(' ').unwrap_or((s, ""));
+    f.text(number, 12.5, 600, c.text);
+    f.text(&format!("{mark}{unit}"), 10.5, 400, c.dim);
+}
 /// How busy a part is, the same for all of them. How warm it is stands in its panel; here only its
 /// picture changes colour when it gets too warm.
 fn meter(f: &mut Flow, v: Option<f32>, glyph: char, warm: Option<(f32, f32)>) {
     let c = f.c;
     let col = warm.filter(|(t, high)| t > high).map_or(c.dim, |(t, high)| warmth_color(&c, t, high));
     gauge(f, v.unwrap_or(0.0), glyph, col);
-    f.gap(8.0);
+    f.space(8.0, 3.0);
     f.sized(&v.map_or("–".into(), percent), "88%", 13.0, 600, c.text);
 }
 
@@ -287,7 +346,7 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
 }
 
 /// One thing of the corner. `ears`: before it, who uses the microphone or the camera.
-fn status(f: &mut Flow, st: &State, name: &str, ears: bool) {
+fn status(f: &mut Flow, st: &State, ctx: Ctx, name: &str, ears: bool) {
     let c = f.c;
     if ears && !st.in_use.microphone.is_empty() {
         f.icon(g::MIC, 13.0, c.warn);
@@ -300,19 +359,38 @@ fn status(f: &mut Flow, st: &State, name: &str, ears: bool) {
     match (name, &st.weather, &st.battery) {
         ("weather", Some(w), _) => {
             f.text(sky_glyph(w.sky, w.day), 15.0, 400, c.text);
-            f.gap(5.0);
+            f.space(5.0, 1.0);
             f.text(&degrees(st, w.temp), 13.0, 600, c.text);
         }
-        (corner::BACKGROUND, ..) => f.icon(if st.cfg.bar.edge == smooth_core::config::Edge::Bottom { g::UP } else { g::DOWN }, 11.0, c.text),
+        (corner::BACKGROUND, ..) => {
+            let away = match ctx.dock {
+                Dock::Bottom => g::UP,
+                Dock::Top => g::DOWN,
+                Dock::Right => g::LEFT,
+            };
+            f.icon(away, 11.0, c.text)
+        }
         ("network", ..) => f.icon(net_glyph(st), 17.0, if st.net.online { c.text } else { c.dim }),
         ("sound", ..) => f.icon(volume_glyph(st), 17.0, if st.sound.muted { c.dim } else { c.text }),
         ("battery", _, Some(b)) => {
             f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
-            f.gap(3.0);
+            f.space(3.0, 0.0);
             f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
         }
         (corner::CLOCK, ..) => {
             let day = Date::of(st.now);
+            if f.down {
+                let time = st.clock(minutes(st.now));
+                let (time, half) = time.split_once(' ').unwrap_or((&time, ""));
+                f.text(weekday_short(day.weekday()), 11.0, 400, c.dim);
+                f.text(&day.d.to_string(), 11.0, 400, c.dim);
+                f.gap(4.0);
+                f.text(time, 13.0, 600, c.text);
+                if !half.is_empty() {
+                    f.text(half, 10.5, 400, c.dim);
+                }
+                return;
+            }
             f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
             f.gap(7.0);
             f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
@@ -342,18 +420,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let (before, after) = (close(k.checked_sub(1).and_then(|k| row.get(k))), close(row.get(k + 1)));
                 let from = f.x;
                 if st.carried.as_deref() == Some(n) && f.ui.is_some() {
-                    let mut m = Flow { ui: None, sh: f.sh, c, x: 0.0, h: f.h };
+                    let mut m = Flow { ui: None, sh: f.sh, c, x: 0.0, h: f.h, down: f.down };
                     m.gap(before + after);
-                    status(&mut m, st, n, ears == Some(k));
-                    let r = rect(from, 5.0, m.x, f.h - 10.0);
+                    status(&mut m, st, ctx, n, ears == Some(k));
+                    let r = f.part(from, m.x, if f.down { 4.0 } else { 5.0 });
                     if let Some(ui) = &mut f.ui {
                         ui.p.fill(r, 13.0, c.accent.alpha(0.3));
                     }
                 }
                 f.gap(before);
-                status(f, st, n, ears == Some(k));
+                status(f, st, ctx, n, ears == Some(k));
                 f.gap(after);
-                let r = rect(from, 4.0, f.x - from, f.h - 8.0);
+                let r = f.part(from, f.x - from, 4.0);
                 if let Some(ui) = &mut f.ui {
                     let i = st.tray_at(n);
                     let (label, detail, act) = match *n {
@@ -377,7 +455,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         _ => {}
     }
-    f.gap(10.0);
+    f.space(10.0, 9.0);
     match i {
         Island::Memory => {
             let s = &st.stats;
@@ -393,16 +471,25 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let d = st.stats.disks.first().cloned().unwrap_or_default();
             let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
             gauge(f, v, g::DISK, c.dim);
-            f.gap(8.0);
-            f.text(&bytes(d.free), 13.0, 600, c.text);
-            f.gap(5.0);
-            f.text(tr("free"), 12.5, 400, c.dim);
+            f.space(8.0, 3.0);
+            if f.down {
+                stacked(f, &bytes(d.free), "");
+            } else {
+                f.text(&bytes(d.free), 13.0, 600, c.text);
+                f.gap(5.0);
+                f.text(tr("free"), 12.5, 400, c.dim);
+            }
         }
         Island::Network => {
             // One number, of the way that has more to do; both are in the panel.
             let (arrow, v) = if st.stats.up > st.stats.down { ("↑", st.stats.up) } else { ("↓", st.stats.down) };
             ring(f, busy(v), g::GLOBE, c.dim, c.accent);
-            f.gap(8.0);
+            f.space(8.0, 3.0);
+            if f.down {
+                stacked(f, &speed(v), arrow);
+                f.gap(9.0);
+                return;
+            }
             // As wide for a small number as for a large one, with the arrow right behind it.
             let (text, wide) = (speed(v), |s: &str, size, weight| f.sh.measure(s, size, weight, None).0.ceil() + 1.0);
             let (w, tip) = (wide(&text, 13.0, 600), wide("↓", 12.5, 400));
@@ -432,27 +519,32 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(if any { 12.0 } else { 0.0 });
                 any = true;
                 f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, shown, load_color(&c, v), load_track(&c, v)));
-                f.gap(7.0);
-                if cfg.detail == Detail::Names {
+                f.space(7.0, 3.0);
+                if cfg.detail == Detail::Names && !f.down {
                     f.text(&p.name, 12.5, 400, c.dim);
                     f.gap(5.0);
                 }
                 f.sized(&percent(shown), "88%", 13.0, 600, c.text);
             }
             if !any {
+                f.space(0.0, 5.0);
                 f.icon(g::BOLT, 14.0, c.dim);
-                f.gap(7.0);
-                f.text(tr("AI limits"), 12.5, 400, c.dim);
+                f.space(7.0, 5.0);
+                if !f.down {
+                    f.text(tr("AI limits"), 12.5, 400, c.dim);
+                }
             }
         }
         Island::Github => {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);
-            f.gap(8.0);
+            f.space(8.0, 3.0);
             f.text(&today.to_string(), 13.0, 600, c.text);
-            f.gap(5.0);
-            f.text(tr("today"), 12.5, 400, c.dim);
-            f.gap(9.0);
+            if !f.down {
+                f.gap(5.0);
+                f.text(tr("today"), 12.5, 400, c.dim);
+            }
+            f.space(9.0, 6.0);
             for i in (0..7).rev() {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
@@ -464,29 +556,36 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.add(20.0, |ui, r| ui.picture(&IconRef::App(id), r.center(20.0, 20.0)));
                 f.gap(3.0);
             }
-            f.gap(5.0);
-            f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
+            f.space(5.0, 2.0);
+            let time = span(st.screen.total(day));
+            if f.down {
+                time.split(' ').for_each(|t| f.text(t, 12.5, 600, c.text));
+            } else {
+                f.text(&time, 13.0, 600, c.text);
+            }
         }
         Island::Wallpaper => {
             f.x = 5.0;
+            let down = f.down;
             f.add(74.0, |ui, r| {
-                let r = r.inset(0.0, 5.0);
+                let r = if down { r.inset(5.0, 0.0) } else { r.inset(0.0, 5.0) };
+                let q = r.w.min(r.h) / 2.0;
                 match &st.wallpaper {
-                    Some(b) => ui.p.image(b, r, r.h / 2.0, 1.0),
-                    None => ui.p.fill(r, r.h / 2.0, c.track),
+                    Some(b) => ui.p.image(b, r, q, 1.0),
+                    None => ui.p.fill(r, q, c.track),
                 }
             });
             f.gap(5.0);
             return;
         }
         Island::Keyboard | Island::Speakers => {
-            f.gap(3.0);
+            f.space(3.0, 2.0);
             f.icon(if i == Island::Keyboard { g::KEYBOARD } else { g::SPEAKER }, 17.0, c.text);
-            f.gap(-1.0);
+            f.space(-1.0, 2.0);
         }
         _ => {}
     }
-    f.gap(14.0);
+    f.space(14.0, 9.0);
 }
 
 /// Seconds since 1970 in UTC; the state keeps local time.
@@ -522,7 +621,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.tip = Some(name.clone());
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
-            let icon = rect(r.cx() - ICON / 2.0, r.cy() - ICON / 2.0 - 1.0, ICON, ICON);
+            // The dot is on the side of the edge, and the picture makes a little room for it.
+            let down = ctx.dock.upright();
+            let (dx, dy) = ctx.dock.inward(1.0);
+            let icon = r.center(ICON, ICON).offset(dx, if down { dy } else { -1.0 });
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
             let draw = match ui.st.icon(key) {
                 Some(b) => Drawn::Icon(b, 1.0),
@@ -544,7 +646,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: if down { rect(r.right() - 6.0, r.cy() - w / 2.0, 3.4, w) } else { rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4) }, draw: Drawn::Dot(col), magnify: false });
             }
         });
     }
@@ -594,7 +696,99 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+/// The pill on an upright bar. It is too narrow for words: they come when it is pointed at, and the
+/// name of a new track lies on its side for a moment.
+fn pill_down(f: &mut Flow, st: &State) {
+    let c = f.c;
+    match st.pill() {
+        Pill::Idle => {
+            f.gap(18.0);
+            f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
+            f.gap(18.0);
+        }
+        Pill::Agents => {
+            let list = st.busy_agents();
+            let Some(a) = list.first() else { return };
+            let col = if a.phase.waits() { c.warn } else { c.text };
+            f.gap(11.0);
+            f.add(26.0, |ui, r| match st.t3() {
+                Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(26.0, 26.0)),
+                None => ui.p.icon(g::CODE, r, 16.0, c.dim),
+            });
+            f.gap(2.0);
+            f.text(&list.len().to_string(), 14.0, 600, col);
+            f.gap(11.0);
+        }
+        Pill::Media => {
+            let Some(t) = &st.track else { return };
+            f.gap(8.0);
+            f.add(30.0, |ui, r| {
+                let r = r.center(30.0, 30.0);
+                match &st.cover {
+                    Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
+                    None => ui.picture(&IconRef::App(t.app.clone()), r),
+                }
+            });
+            f.gap(12.0);
+            f.add(20.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+            f.gap(15.0);
+        }
+        Pill::Timer => {
+            let Some(t) = &st.timer else { return };
+            let left = t.left().as_secs_f32();
+            f.gap(10.0);
+            f.add(28.0, |ui, r| {
+                ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, left / t.total.max(1) as f32, c.accent, c.track);
+                ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
+            });
+            f.gap(4.0);
+            let time = countdown(left.ceil() as i64);
+            f.text(&time, if time.len() > 5 { 10.5 } else { 12.5 }, 600, c.text);
+            f.gap(4.0);
+            f.add(30.0, |ui, r| {
+                let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
+                ui.icon_button(r.center(30.0, 30.0), gl, l, Act::TimerPause);
+            });
+            f.gap(8.0);
+        }
+        Pill::Volume => {
+            let v = if st.sound.muted { 0.0 } else { st.sound.volume };
+            f.gap(14.0);
+            f.text(&percent(v), 12.5, 600, c.text);
+            f.gap(9.0);
+            f.add(130.0, |ui, r| {
+                let b = rect(r.cx() - 3.0, r.y, 6.0, r.h);
+                let full = (b.h * v).max(if v > 0.0 { 6.0 } else { 0.0 });
+                ui.p.fill(b, 3.0, c.track);
+                ui.p.fill(rect(b.x, b.bottom() - full, b.w, full), 3.0, c.accent);
+            });
+            f.gap(10.0);
+            f.icon(volume_glyph(st), 16.0, c.text);
+            f.gap(14.0);
+        }
+        Pill::Next(i) => {
+            let e = &st.events[i];
+            let min = (e.start - st.now + 59) / 60;
+            f.gap(15.0);
+            f.icon(g::CALENDAR, 15.0, c.accent);
+            f.gap(4.0);
+            if min > 0 {
+                f.text(&min.to_string(), 13.0, 600, c.text);
+                f.text("min", 11.0, 400, c.dim);
+            } else {
+                f.text(tr("now"), 11.0, 600, c.text);
+            }
+            f.gap(13.0);
+        }
+        // These lie on their side.
+        Pill::Toast | Pill::Shot | Pill::Code => {}
+    }
+}
+
 fn pill(f: &mut Flow, st: &State) {
+    if f.down {
+        return pill_down(f, st);
+    }
     let c = f.c;
     match st.pill() {
         Pill::Idle => {

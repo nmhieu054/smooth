@@ -472,6 +472,8 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    /// Until when an upright bar shows the name of a new track.
+    pub track_until: Option<Instant>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -585,6 +587,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            track_until: None,
             tray: vec![],
             weather: None,
             towns: vec![],
@@ -701,6 +704,9 @@ impl State {
         } else {
             Pill::Idle
         }
+    }
+    pub fn tells_track(&self) -> bool {
+        self.track_until.is_some_and(|t| t > Instant::now()) && self.pill() == Pill::Media
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {

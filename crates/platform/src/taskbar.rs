@@ -181,6 +181,14 @@ pub fn settle() {
     }
 }
 
+/// The edge of a screen a strip lies along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wall {
+    Bottom,
+    Top,
+    Right,
+}
+
 /// Reserves a strip along the screen edge, so maximised windows do not go under the bar.
 pub struct Strip {
     hwnd: isize,
@@ -194,21 +202,31 @@ impl Strip {
         });
         Strip { hwnd }
     }
-    pub fn set(&self, m: &crate::util::Monitor, top: bool, height: i32) {
-        let (from, to) = if top { (m.y, m.y + height) } else { (m.y + m.h - height, m.y + m.h) };
-        let edge = if top { ABE_TOP } else { ABE_BOTTOM };
-        let strip = [self.hwnd as i64, edge as i64, m.x as i64, from as i64, (m.x + m.w) as i64, to as i64];
+    pub fn set(&self, m: &crate::util::Monitor, wall: Wall, depth: i32) {
+        let (right, bottom) = (m.x + m.w, m.y + m.h);
+        let (edge, r) = match wall {
+            Wall::Top => (ABE_TOP, [m.x, m.y, right, m.y + depth]),
+            Wall::Bottom => (ABE_BOTTOM, [m.x, bottom - depth, right, bottom]),
+            Wall::Right => (ABE_RIGHT, [right - depth, m.y, right, bottom]),
+        };
+        let r = r.map(i64::from);
+        let strip = [self.hwnd as i64, edge as i64, r[0], r[1], r[2], r[3]];
         ask(move || send_out(strip));
     }
-    /// Whether windows really keep off a strip of that height. Explorer can lose one that is asked for
+    /// Whether windows really keep off a strip of that depth. Explorer can lose one that is asked for
     /// while it is busy with its own taskbar.
-    pub fn kept(m: &crate::util::Monitor, top: bool, height: i32) -> bool {
+    pub fn kept(m: &crate::util::Monitor, wall: Wall, depth: i32) -> bool {
         let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         if !unsafe { GetMonitorInfoW(HMONITOR(m.id as _), &mut i) }.as_bool() {
             return true;
         }
         let (all, work) = (i.rcMonitor, i.rcWork);
-        height <= if top { work.top - all.top } else { all.bottom - work.bottom }
+        let kept = match wall {
+            Wall::Top => work.top - all.top,
+            Wall::Bottom => all.bottom - work.bottom,
+            Wall::Right => all.right - work.right,
+        };
+        depth <= kept
     }
 }
 impl Drop for Strip {

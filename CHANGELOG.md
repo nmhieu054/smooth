@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### New
+
+- The bar can stand upright at the right edge of the screens besides the main one, with all its islands. Choose *Bên phải* under
+  *Trên màn phụ* on the *Bar* page of the settings.
+
 ## 0.6.0
 
 ### New
