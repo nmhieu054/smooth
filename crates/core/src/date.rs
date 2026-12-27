@@ -109,19 +109,20 @@ pub fn span(secs: i64) -> String {
         return format!("{secs}s");
     }
     let m = (secs.max(0) + 30) / 60;
+    let (day, min) = if crate::i18n::vietnamese() { (" ngày", "p") } else { ("d", "m") };
     if m >= 1440 {
-        format!("{}d {}h", m / 1440, m / 60 % 24)
+        format!("{}{day} {}h", m / 1440, m / 60 % 24)
     } else if m >= 60 {
-        format!("{}h {}m", m / 60, m % 60)
+        format!("{}h {}{min}", m / 60, m % 60)
     } else {
-        format!("{m}m")
+        format!("{m}{min}")
     }
 }
 
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
     match secs {
-        61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
+        61..3600 if secs % 60 != 0 => format!("{}{} {}s", secs / 60, if crate::i18n::vietnamese() { "p" } else { "m" }, secs % 60),
         _ => span(secs),
     }
 }

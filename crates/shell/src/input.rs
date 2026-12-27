@@ -647,7 +647,7 @@ impl App {
         self.shown.picker = None;
         if !near && name != corner::CLOCK {
             let (x, y) = util::cursor();
-            self.cursor_tip(if had { "Thả ra để ẩn" } else { "Kéo xuống cạnh đồng hồ để hiện" }.into(), x, y);
+            self.cursor_tip(if had { tr("Let go to hide it") } else { tr("Drag it down beside the clock to show it") }.into(), x, y);
         }
         self.st.carried = Some(name);
         self.dirty |= topic::CORNER | topic::VIEW;
@@ -675,7 +675,7 @@ impl App {
         self.shown.picker = None;
         if away {
             let (x, y) = util::cursor();
-            self.cursor_tip("Thả ra để ẩn".into(), x, y);
+            self.cursor_tip(tr("Let go to hide it").into(), x, y);
         }
         self.st.carried = Some(format!("{TILE}{name}"));
         self.dirty |= topic::VIEW;

@@ -1,24 +1,41 @@
-//! English is the source language; the key is the English text itself.
+//! English is the source language; the key is the English text itself. The other one is Vietnamese.
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
-static POLISH: AtomicBool = AtomicBool::new(false);
-
-pub fn set_polish(on: bool) {
-    POLISH.store(on, Ordering::Relaxed);
+#[cfg(not(test))]
+mod now {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static VIETNAMESE: AtomicBool = AtomicBool::new(false);
+    pub fn set(on: bool) {
+        VIETNAMESE.store(on, Ordering::Relaxed);
+    }
+    pub fn get() -> bool {
+        VIETNAMESE.load(Ordering::Relaxed)
+    }
 }
-pub fn polish() -> bool {
-    POLISH.load(Ordering::Relaxed)
+/// Tests run side by side, so each has its own.
+#[cfg(test)]
+mod now {
+    thread_local!(static VIETNAMESE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    pub fn set(on: bool) {
+        VIETNAMESE.set(on);
+    }
+    pub fn get() -> bool {
+        VIETNAMESE.get()
+    }
 }
+pub use now::{get as vietnamese, set as set_vietnamese};
 
+fn lines() -> impl Iterator<Item = (&'static str, &'static str)> {
+    include_str!("vi.txt").lines().filter_map(|l| l.split_once(" = "))
+}
 fn table() -> &'static HashMap<&'static str, &'static str> {
     static T: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    T.get_or_init(|| include_str!("pl.txt").lines().filter_map(|l| l.split_once(" = ")).collect())
+    T.get_or_init(|| lines().collect())
 }
 
 pub fn tr(en: &'static str) -> &'static str {
-    if polish() {
+    if vietnamese() {
         table().get(en).copied().unwrap_or(en)
     } else {
         en
@@ -27,15 +44,20 @@ pub fn tr(en: &'static str) -> &'static str {
 pub fn known(en: &str) -> bool {
     table().contains_key(en)
 }
+/// For what another program says in Vietnamese, such as the names of the effects of the keyboard.
+pub fn said(vi: &str) -> &str {
+    static T: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    if vietnamese() {
+        vi
+    } else {
+        T.get_or_init(|| lines().map(|(en, vi)| (vi, en)).collect()).get(vi).copied().unwrap_or(vi)
+    }
+}
 
-/// `n` of something, with Polish plural forms: `plural(5, "app", "apps", ["aplikacja", "aplikacje", "aplikacji"])`.
-pub fn plural(n: u64, one: &str, many: &str, pl: [&str; 3]) -> String {
-    let word = if polish() {
-        match (n, n % 10, n % 100) {
-            (1, ..) => pl[0],
-            (_, 2..=4, t) if !(12..=14).contains(&t) => pl[1],
-            _ => pl[2],
-        }
+/// `n` of something: `plural(5, "app", "apps")`. Vietnamese has one form, listed under the first.
+pub fn plural(n: u64, one: &str, many: &str) -> String {
+    let word = if vietnamese() {
+        table().get(one).copied().unwrap_or(one)
     } else if n == 1 {
         one
     } else {
@@ -43,48 +65,54 @@ pub fn plural(n: u64, one: &str, many: &str, pl: [&str; 3]) -> String {
     };
     format!("{n} {word}")
 }
+/// A number as it is written: `1.5` or `1,5`.
+pub fn decimal(s: String) -> String {
+    if vietnamese() {
+        s.replace('.', ",")
+    } else {
+        s
+    }
+}
 
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const MONTHS_PL: [&str; 12] = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"];
-const MONTHS_PL_NOM: [&str; 12] = ["Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec", "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"];
+const MONTHS_VI: [&str; 12] = ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"];
 const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const DAYS_PL: [&str; 7] = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"];
-const SHORT_PL: [&str; 7] = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."];
+const DAYS_VI: [&str; 7] = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"];
+const SHORT_VI: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
 pub fn weekday(w: usize) -> &'static str {
-    if polish() {
-        DAYS_PL[w % 7]
+    if vietnamese() {
+        DAYS_VI[w % 7]
     } else {
         DAYS[w % 7]
     }
 }
 pub fn weekday_short(w: usize) -> &'static str {
-    if polish() {
-        SHORT_PL[w % 7]
+    if vietnamese() {
+        SHORT_VI[w % 7]
     } else {
         &DAYS[w % 7][..3]
     }
 }
 pub fn month(m: u8) -> &'static str {
     let i = (m.max(1) as usize - 1) % 12;
-    if polish() {
-        MONTHS_PL_NOM[i]
+    if vietnamese() {
+        MONTHS_VI[i]
     } else {
         MONTHS[i]
     }
 }
-/// Polish names of days are written small, but not at the beginning of a line.
+/// With a large first letter.
 pub fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
 }
-/// `Thursday, December 24` / `czwartek, 24 grudnia`.
+/// `Thursday, December 24` / `Thứ Năm, 24 tháng 12`.
 pub fn long_date(d: crate::date::Date) -> String {
-    let i = (d.m.max(1) as usize - 1) % 12;
-    if polish() {
-        format!("{}, {} {}", weekday(d.weekday()), d.d, MONTHS_PL[i])
+    if vietnamese() {
+        format!("{}, {} tháng {}", weekday(d.weekday()), d.d, d.m)
     } else {
-        format!("{}, {} {}", weekday(d.weekday()), MONTHS[i], d.d)
+        format!("{}, {} {}", weekday(d.weekday()), month(d.m), d.d)
     }
 }
 
@@ -93,14 +121,13 @@ mod tests {
     use super::*;
     #[test]
     fn plurals_and_dates() {
-        let p = ["plik", "pliki", "plików"];
-        let f = |n| plural(n, "file", "files", p);
-        assert_eq!((f(1), f(2)), ("1 file".into(), "2 files".into()));
-        set_polish(true);
-        assert_eq!((0..7).map(|d| capital(weekday(d))).collect::<String>(), "PoniedziałekWtorekŚrodaCzwartekPiątekSobotaNiedziela");
-        assert_eq!([f(1), f(3), f(5), f(12), f(22)], ["1 plik", "3 pliki", "5 plików", "12 plików", "22 pliki"].map(String::from));
-        assert_eq!(long_date(crate::date::Date::new(2026, 12, 24)), "czwartek, 24 grudnia");
-        set_polish(false);
-        assert_eq!(long_date(crate::date::Date::new(2026, 12, 24)), "Thursday, December 24");
+        let day = crate::date::Date::new(2026, 12, 24);
+        let f = |n| plural(n, "window", "windows");
+        assert_eq!((f(1), f(2), long_date(day)), ("1 window".into(), "2 windows".into(), "Thursday, December 24".into()));
+        assert_eq!((said("Thở"), said("Mới"), tr("Settings")), ("Breathing", "Mới", "Settings"));
+        set_vietnamese(true);
+        assert_eq!((f(1), f(2), long_date(day)), ("1 cửa sổ".into(), "2 cửa sổ".into(), "Thứ Năm, 24 tháng 12".into()));
+        assert_eq!((said("Thở"), tr("Settings"), weekday_short(6), month(12)), ("Thở", "Cài đặt", "CN", "Tháng 12"));
+        assert_eq!((crate::date::span(15_180), crate::date::span(183_600), decimal("1.5".into())), ("4h 13p".into(), "2 ngày 3h".into(), "1,5".into()));
     }
 }

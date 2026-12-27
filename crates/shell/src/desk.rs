@@ -1,6 +1,7 @@
 //! Talks to the service of the FuryCube F75 app: a Python program that takes a question a line and gives an answer
 //! a line. It runs only while somebody asks.
 use serde_json::Value;
+use smooth_core::i18n::{said, tr};
 use smooth_platform::util::thread;
 use smooth_platform::Post;
 use std::io::{BufRead, BufReader, Write};
@@ -82,10 +83,10 @@ pub fn start(post: Post<Answer>) -> Sender<(String, Value)> {
             }
             let r = match service.as_mut().and_then(|s| s.ask(&q)) {
                 Some(mut v) if v["ok"] == true => Ok(v["data"].take()),
-                Some(v) => Err(v["error"].as_str().unwrap_or("Lỗi không rõ").to_string()),
+                Some(v) => Err(v["error"].as_str().map_or(tr("Unknown error"), said).to_string()),
                 None => {
                     service = None;
-                    Err("Không gọi được dịch vụ bàn phím".into())
+                    Err(tr("The keyboard service does not answer").into())
                 }
             };
             post((q, r));

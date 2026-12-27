@@ -3,12 +3,23 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
-## Next
+## 0.6.1
 
 ### New
 
-- The bar can stand upright at the right edge of the screens besides the main one, with all its islands. Choose *Bên phải* under
-  *Trên màn phụ* on the *Bar* page of the settings.
+- The bar can stand upright at the right edge of the screens besides the main one, with all its islands. Choose *On the right* under
+  *On the other screens* on the *Bar* page of the settings.
+- The interface is all in English or all in Vietnamese, never a mix. Choose under *Language* on the *General* page. Polish is gone.
+- An island for the graphics card: how much it does, with its temperature, clocks, fan and power in the panel.
+- The panels of processor, memory, disks and network have charts and more to read: temperature, clock, cached memory, reading and
+  writing, ping, signal and address. The temperature of the processor needs HWiNFO, with its *HWiNFO Gadget* reporting on.
+- Vietnamese is understood when typing: “hẹn giờ 10” in the search starts a timer, and “ngày mai” or “thứ sáu” work when adding to the
+  calendar.
+- The panel of the speakers says when they were tuned last, and has a button that restarts the sound.
+
+### Better
+
+- Processor, graphics card, memory and network look the same on the bar: a ring, and one number.
 
 ## 0.6.0
 

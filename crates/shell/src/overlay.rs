@@ -632,7 +632,15 @@ impl Overlay {
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
         slots.into_iter().find_map(|s| {
             let f = self.surface(s)?;
-            let below = || matches!(f.what, What::Island(_)).then(|| self.to_the_edge(f.rect)).filter(|e| e.contains(x, y)).map(|_| if self.ctx.dock.upright() { (f.rect.w / 2.0, y - f.rect.y) } else { (x - f.rect.x, f.rect.h / 2.0) });
+            let below = || {
+                matches!(f.what, What::Island(_)).then(|| self.to_the_edge(f.rect)).filter(|e| e.contains(x, y)).map(|_| {
+                    if self.ctx.dock.upright() {
+                        (f.rect.w / 2.0, y - f.rect.y)
+                    } else {
+                        (x - f.rect.x, f.rect.h / 2.0)
+                    }
+                })
+            };
             let (lx, ly) = f.local(x, y).or_else(below)?;
             Some((s, f.page.hit(lx, ly)))
         })

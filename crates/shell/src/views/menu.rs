@@ -118,8 +118,8 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             let n = name.clone();
             let list = Act::Set(Rc::new(move |c| if away { c.bar.hidden_tray.retain(|x| *x != n) } else { c.bar.hidden_tray.push(n.clone()) }));
             vec![
-                i(if on { g::HIDE } else { g::PIN }, if on { "Ẩn khỏi thanh" } else { "Hiện trên thanh" }, turn),
-                i(if away { g::PIN } else { g::HIDE }, if away { "Hiện lại trong bảng chạy nền" } else { "Ẩn khỏi bảng chạy nền" }, list),
+                i(if on { g::HIDE } else { g::PIN }, if on { tr("Hide from the bar") } else { tr("Show on the bar") }, turn),
+                i(if away { g::PIN } else { g::HIDE }, if away { tr("Show in the background apps again") } else { tr("Hide from the background apps") }, list),
                 None,
                 bad(g::STOP, tr("End task"), Act::EndProcess(*pid)),
             ]

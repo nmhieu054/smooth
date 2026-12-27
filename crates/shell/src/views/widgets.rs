@@ -87,9 +87,9 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let two = a.cut_top(TRACE).columns(2, 10.0);
             a.cut_top(12.0);
             let part = |past, of: u64| newest(past, 60, |v| v / of.max(1) as f32);
-            trace(ui, two[0], "Cached", &bytes(s.cached), "", &part(&st.past.cached, s.mem_total), c.accent);
+            trace(ui, two[0], tr("Cached"), &bytes(s.cached), "", &part(&st.past.cached, s.mem_total), c.accent);
             let full = s.committed as f32 / s.commit_limit.max(1) as f32;
-            trace(ui, two[1], "Committed", &bytes(s.committed), &format!("max {}", bytes(s.commit_limit)), &part(&st.past.committed, s.commit_limit), load_color(&c, full));
+            trace(ui, two[1], tr("Committed"), &bytes(s.committed), &tr("max {}").replace("{}", &bytes(s.commit_limit)), &part(&st.past.committed, s.commit_limit), load_color(&c, full));
             top(ui, a, true);
         }
         Island::Cpu => {
@@ -102,8 +102,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 None => {
                     ui.card(two[0]);
                     let q = two[0].inset(12.0, 10.0);
-                    ui.text("Temperature", rect(q.x, q.y, q.w, 16.0), 11.5, 400, c.dim);
-                    for (n, line) in ["No reading yet.", "Start HWiNFO."].into_iter().enumerate() {
+                    ui.text(tr("Temperature"), rect(q.x, q.y, q.w, 16.0), 11.5, 400, c.dim);
+                    for (n, line) in [tr("No reading yet."), tr("Start HWiNFO.")].into_iter().enumerate() {
                         ui.text(line, rect(q.x, q.y + 26.0 + n as f32 * 17.0, q.w, 16.0), 11.5, 400, c.faint);
                     }
                 }
@@ -115,23 +115,23 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let name = super::settings::island_name(i);
             let Some(card) = &st.stats.gpu else {
                 title(ui, &mut a, name, "");
-                ui.center("Cannot read the card", a, 12.5, 400, c.faint);
+                ui.center(tr("Cannot read the card"), a, 12.5, 400, c.faint);
                 return;
             };
             title(ui, &mut a, name, card.name.trim_start_matches("AMD ").trim_start_matches("NVIDIA "));
             let part = match card.busy {
                 Engine::Drawing => "3D",
-                Engine::Video => "Video",
-                Engine::Copy => "Copy",
-                Engine::Other => "Other",
+                Engine::Video => tr("Video"),
+                Engine::Copy => tr("Copy"),
+                Engine::Other => tr("Other"),
             };
             load(ui, &mut a, card.load, part, &st.past.gpu);
             let two = a.cut_top(TRACE).columns(2, 10.0);
             a.cut_top(12.0);
             heat(ui, two[0], card.celsius, &st.past.gpu_celsius, st.past.gpu_hottest, GPU_HIGH);
             speed_of(ui, two[1], card.clock, &st.past.gpu_clock, card.clock_max);
-            let fan = if card.fan == 0 { "Idle".to_string() } else { format!("{} rpm", card.fan) };
-            cells(ui, a, &[("VRAM clock", clock(card.memory_clock)), ("Fan", fan), ("Power", percent(card.power))]);
+            let fan = if card.fan == 0 { tr("Idle").to_string() } else { format!("{} rpm", card.fan) };
+            cells(ui, a, &[(tr("VRAM clock"), clock(card.memory_clock)), (tr("Fan"), fan), (tr("Power draw"), percent(card.power))]);
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
@@ -151,16 +151,16 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let most = heard.iter().copied().fold(0.0, f32::max);
             let note = match (lost.len(), heard.len()) {
                 (_, 0) => String::new(),
-                (0, _) => format!("max {most:.0}"),
-                (n, m) => format!("{:.0}% lost", (n as f32 / (n + m) as f32 * 100.0).max(1.0)),
+                (0, _) => tr("max {}").replace("{}", &format!("{most:.0}")),
+                (n, m) => tr("{}% lost").replace("{}", &format!("{:.0}", (n as f32 / (n + m) as f32 * 100.0).max(1.0))),
             };
             let col = match e.internet {
                 Some(..80) => c.accent,
                 Some(..150) => c.warn,
                 _ => c.bad,
             };
-            trace(ui, two[1], "Ping", &e.internet.map_or("–".into(), |v| format!("{v} ms")), &note, &newest(&st.past.ping, 60, |v| v / most.max(50.0)), col);
-            ui.text("Connection", a.cut_top(28.0), 12.5, 600, c.dim);
+            trace(ui, two[1], tr("Ping"), &e.internet.map_or("–".into(), |v| format!("{v} ms")), &note, &newest(&st.past.ping, 60, |v| v / most.max(50.0)), col);
+            ui.text(tr("Connection"), a.cut_top(28.0), 12.5, 600, c.dim);
             for (l, v) in connection(st) {
                 let mut r = a.cut_top(FACT);
                 ui.right(&v, r.cut_right(180.0), 12.5, 600, c.text);
@@ -171,16 +171,16 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let free = st.stats.disks.iter().map(|d| d.free).sum();
             title(ui, &mut a, tr("Disks"), &format!("{} {}", bytes(free), tr("free")));
             let busy = st.stats.busiest();
-            let letters = busy.filter(|d| d.load >= 0.01).map_or("Idle".into(), |d| d.letters.iter().map(|l| format!("{l}:")).collect::<Vec<_>>().join(" "));
+            let letters = busy.filter(|d| d.load >= 0.01).map_or(tr("Idle").into(), |d| d.letters.iter().map(|l| format!("{l}:")).collect::<Vec<_>>().join(" "));
             load(ui, &mut a, busy.map_or(0.0, |d| d.load), &letters, &st.past.disk);
             let two = a.cut_top(TRACE).columns(2, 10.0);
             a.cut_top(12.0);
-            for (r, label, past) in [(two[0], "Read", &st.past.read), (two[1], "Write", &st.past.write)] {
+            for (r, label, past) in [(two[0], tr("Read"), &st.past.read), (two[1], tr("Write"), &st.past.write)] {
                 // Below a megabyte a second it is as good as nothing.
                 let most = past.iter().copied().fold(1024.0 * 1024.0, f32::max);
                 trace(ui, r, label, &speed(past.back().copied().unwrap_or(0.0) as f64), "", &newest(past, 60, |v| v / most), c.accent);
             }
-            ui.text("Free space", a.cut_top(28.0), 12.5, 600, c.dim);
+            ui.text(tr("Free space"), a.cut_top(28.0), 12.5, 600, c.dim);
             for d in &st.stats.disks {
                 let r = a.cut_top(66.0).inset(0.0, 4.0);
                 ui.card(r);
@@ -256,12 +256,12 @@ fn trace(ui: &mut Ui, r: Rect, label: &str, value: &str, note: &str, line: &[f32
 /// From a cold room to where parts protect themselves.
 fn heat(ui: &mut Ui, r: Rect, now: f32, past: &std::collections::VecDeque<f32>, most: f32, high: f32) {
     let col = warmth_color(&ui.c, now, high);
-    trace(ui, r, "Temperature", &format!("{now:.0} °C"), &format!("max {}", warmth(most)), &newest(past, 60, |v| (v - 20.0) / 80.0), col);
+    trace(ui, r, tr("Temperature"), &format!("{now:.0} °C"), &tr("max {}").replace("{}", &warmth(most)), &newest(past, 60, |v| (v - 20.0) / 80.0), col);
 }
 fn speed_of(ui: &mut Ui, r: Rect, now: f32, past: &std::collections::VecDeque<f32>, most: f32) {
     let top = past.iter().copied().fold(most, f32::max).max(1.0);
     let col = ui.c.accent;
-    trace(ui, r, "Clock", &clock(now), "", &newest(past, 60, |v| v / top), col);
+    trace(ui, r, tr("Clock speed"), &clock(now), "", &newest(past, 60, |v| v / top), col);
 }
 
 /// The first thing in a panel: how busy the part is, and was.
@@ -285,16 +285,16 @@ fn connection(st: &State) -> Vec<(&'static str, String)> {
     let (s, e) = (&st.stats, &st.echo);
     let mut out = vec![];
     if st.net.wireless {
-        out.push(("Wi-Fi signal", e.signal.map_or_else(|| format!("{} / 4", st.net.bars), |s| format!("{s}%"))));
+        out.push((tr("Wi-Fi signal"), e.signal.map_or_else(|| format!("{} / 4", st.net.bars), |s| format!("{s}%"))));
     }
     if s.link > 0 {
         let m = s.link as f64 / 1e6;
-        out.push(("Link speed", if m < 1000.0 { format!("{m:.0} Mbps") } else { format!("{:.1} Gbps", m / 1000.0) }));
+        out.push((tr("Link speed"), if m < 1000.0 { format!("{m:.0} Mbps") } else { smooth_core::i18n::decimal(format!("{:.1} Gbps", m / 1000.0)) }));
     }
-    out.push(("Ping to router", e.router.map_or("–".into(), |v| if v == 0 { "< 1 ms".into() } else { format!("{v} ms") })));
-    out.push(("IP address", e.address.map_or("–".into(), |a| a.to_string())));
-    out.push(("Received", bytes(s.received)));
-    out.push(("Sent", bytes(s.sent)));
+    out.push((tr("Ping to router"), e.router.map_or("–".into(), |v| if v == 0 { "< 1 ms".into() } else { format!("{v} ms") })));
+    out.push((tr("IP address"), e.address.map_or("–".into(), |a| a.to_string())));
+    out.push((tr("Received"), bytes(s.received)));
+    out.push((tr("Sent"), bytes(s.sent)));
     out
 }
 
@@ -302,11 +302,7 @@ fn connection(st: &State) -> Vec<(&'static str, String)> {
 fn share(v: f32) -> String {
     let p = v * 100.0;
     let s = if p < 9.95 { format!("{p:.1}%") } else { format!("{p:.0}%") };
-    if smooth_core::i18n::polish() {
-        s.replace('.', ",")
-    } else {
-        s
-    }
+    smooth_core::i18n::decimal(s)
 }
 fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     let (st, c) = (ui.st, ui.c);
@@ -438,7 +434,7 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
     }
     h.cut_left(9.0);
     if now - p.seen > 1800 {
-        let old = format!("{} {}", tr("Last seen"), span(now - p.seen));
+        let old = tr("{} ago").replace("{}", &span(now - p.seen));
         let w = ui.p.measure(&old, 11.5, 400) + 4.0;
         ui.right(&old, h.cut_right(w), 11.5, 400, c.faint);
     }
@@ -478,13 +474,7 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         ui.text(&t, q.cut_top(LINE), 12.0, 400, c.warn);
     }
     if p.spare > 0 {
-        ui.text(
-            &plural(p.spare as u64, "reset left to use", "resets left to use", ["reset do wykorzystania", "resety do wykorzystania", "resetów do wykorzystania"]),
-            q.cut_top(LINE),
-            12.0,
-            400,
-            c.dim,
-        );
+        ui.text(&plural(p.spare as u64, "reset left to use", "resets left to use"), q.cut_top(LINE), 12.0, 400, c.dim);
     }
 }
 

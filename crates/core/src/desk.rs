@@ -1,19 +1,20 @@
 //! The keyboard and the speakers on the desk, as the service of the FuryCube F75 app tells of them.
+use crate::i18n::{said, tr, vietnamese};
 use serde_json::{json, Value};
 
 /// The colours the keyboard has, by number. The last one stands for all of them.
 pub const COLOURS: [(&str, u32); 8] =
-    [("Đỏ", 0xff3030), ("Xanh lá", 0x30d050), ("Xanh dương", 0x3070ff), ("Vàng", 0xffd030), ("Tím", 0xc040ff), ("Xanh ngọc", 0x30d8e0), ("Trắng", 0xffffff), ("Nhiều màu", 0)];
+    [("Red", 0xff3030), ("Green", 0x30d050), ("Blue", 0x3070ff), ("Yellow", 0xffd030), ("Purple", 0xc040ff), ("Cyan", 0x30d8e0), ("White", 0xffffff), ("Many colours", 0)];
 /// How the lights can follow the music.
 pub const STYLES: [(&str, &str); 8] = [
-    ("pulse", "Nháy theo nhịp"),
-    ("beatcolor", "Đổi màu mỗi nhịp"),
-    ("bars", "Sóng theo cột"),
-    ("mirror", "Sóng đối xứng"),
-    ("vu", "Thanh âm lượng"),
-    ("ripple", "Gợn sóng"),
-    ("sparkle", "Lấp lánh"),
-    ("wave", "Sóng chạy"),
+    ("pulse", "Flash to the beat"),
+    ("beatcolor", "New colour each beat"),
+    ("bars", "Waves in columns"),
+    ("mirror", "Mirrored waves"),
+    ("vu", "Volume meter"),
+    ("ripple", "Ripples"),
+    ("sparkle", "Sparkle"),
+    ("wave", "Running wave"),
 ];
 /// The loudness of a speaker, in decibels.
 pub const GAIN: (f32, f32) = (-12.0, 6.0);
@@ -53,14 +54,20 @@ pub struct Tuned {
     /// By hand or by itself, and why.
     pub how: String,
 }
-/// The tool has a few words for it: “bấm tay”, “bật máy”, “loa kết nối lại”, “tự căn khi …”.
-fn how(reason: &str) -> String {
-    match reason {
-        "bấm tay" => "Bấm tay".into(),
-        // All it remembers after it was started anew.
-        "" | "lần trước" => "Từ trước khi công cụ loa khởi động lại".into(),
-        "lỗi" => "Gặp lỗi khi đo".into(),
-        r => format!("Tự động: {}", r.strip_prefix("tự căn ").unwrap_or(r)),
+impl Tuned {
+    /// The tool has a few words for it: “bấm tay”, “bật máy”, “loa kết nối lại”, “tự căn khi …”.
+    pub fn why(&self) -> String {
+        match self.how.as_str() {
+            "bấm tay" => tr("By hand").into(),
+            // All it remembers after it was started anew.
+            "" | "lần trước" => tr("From before the speaker tool was restarted").into(),
+            "lỗi" => tr("Failed while measuring").into(),
+            r => {
+                let r = r.strip_prefix("tự căn ").unwrap_or(r);
+                let heard = r.strip_prefix("khi đang nghe, lệch ").filter(|_| !vietnamese());
+                format!("{} {}", tr("By itself:"), heard.map_or(said(r).to_string(), |ms| format!("while listening, off by {ms}")))
+            }
+        }
     }
 }
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -157,7 +164,7 @@ impl Desk {
                     tool: flag(&v["tray"]),
                     mixer: flag(&v["vm"]),
                     tuning: flag(&v["cal_running"]) || flag(&v["cal_due"]),
-                    tuned: v["cal_last"].as_array().and_then(|l| Some(Tuned { at: l.first()?.as_f64()? as i64, ok: flag(l.get(1)?), how: how(l.get(2)?.as_str()?) })),
+                    tuned: v["cal_last"].as_array().and_then(|l| Some(Tuned { at: l.first()?.as_f64()? as i64, ok: flag(l.get(1)?), how: l.get(2)?.as_str()?.into() })),
                     tunes_itself: flag(&v["cal_auto"]),
                     kept_awake: flag(&v["fake_on"]),
                     eq: v["eq10"].as_bool(),
@@ -217,10 +224,18 @@ mod tests {
         );
         let s = d.speakers.unwrap();
         assert_eq!(s.tuned, None);
-        for (reason, says) in [("bấm tay", "Bấm tay"), ("bật máy", "Tự động: bật máy"), ("tự căn khi đang nghe, lệch 12 ms", "Tự động: khi đang nghe, lệch 12 ms")] {
+        for (reason, en, vi) in [
+            ("bấm tay", "By hand", "Bấm tay"),
+            ("bật máy", "By itself: after switching on", "Tự động: bật máy"),
+            ("tự căn khi đang nghe, lệch 12 ms", "By itself: while listening, off by 12 ms", "Tự động: khi đang nghe, lệch 12 ms"),
+        ] {
             let mut d = Desk::default();
             told(&mut d, "speaker_state", json!({"tray": true, "cal_last": [1798306200.7, true, reason]}));
-            assert_eq!(d.speakers.unwrap().tuned, Some(Tuned { at: 1798306200, ok: true, how: says.into() }));
+            let t = d.speakers.unwrap().tuned.unwrap();
+            assert_eq!((t.at, t.ok, t.why()), (1798306200, true, en.to_string()));
+            crate::i18n::set_vietnamese(true);
+            assert_eq!(t.why(), vi);
+            crate::i18n::set_vietnamese(false);
         }
         assert_eq!((s.tuning, s.eq, s.delay, s.list[0].gain, s.list[0].muted), (true, Some(true), 112, Some(-3.5), false));
     }

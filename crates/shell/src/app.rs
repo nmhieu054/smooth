@@ -1121,10 +1121,10 @@ impl App {
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
-        smooth_core::i18n::set_polish(match cfg.general.language {
-            Lang::Auto => sys.polish,
+        smooth_core::i18n::set_vietnamese(match cfg.general.language {
+            Lang::Auto => sys.vietnamese,
             Lang::En => false,
-            Lang::Pl => true,
+            Lang::Vi => true,
         });
         let dark = match cfg.look.theme {
             Theme::Dark => true,
@@ -1932,7 +1932,11 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.general.same_size != now.general.same_size || (was.bar.edge, was.bar.others) != (now.bar.edge, now.bar.others) || was.bar.all_screens != now.bar.all_screens {
+        if was.general.size != now.general.size
+            || was.general.same_size != now.general.same_size
+            || (was.bar.edge, was.bar.others) != (now.bar.edge, now.bar.others)
+            || was.bar.all_screens != now.bar.all_screens
+        {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.

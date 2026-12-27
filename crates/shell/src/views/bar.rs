@@ -178,7 +178,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(if st.home_in_corner() { What::Music } else { What::Home })),
             // The middle is for music; a timer or an event still leads to Home, by the clock.
-            Pill::Idle if st.home_in_corner() => ("Nhạc".into(), Act::Toggle(What::Music)),
+            Pill::Idle if st.home_in_corner() => (tr("Music").into(), Act::Toggle(What::Music)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -211,12 +211,7 @@ pub fn clock(mhz: f32) -> String {
     if mhz < 1000.0 {
         return format!("{mhz:.0} MHz");
     }
-    let s = format!("{:.2} GHz", mhz / 1000.0);
-    if smooth_core::i18n::polish() {
-        s.replace('.', ",")
-    } else {
-        s
-    }
+    smooth_core::i18n::decimal(format!("{:.2} GHz", mhz / 1000.0))
 }
 /// `high` is where a part starts to be warmer than it should be for long.
 pub fn warmth_color(c: &Palette, celsius: f32, high: f32) -> Color {
@@ -615,7 +610,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
-            let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows", ["okno", "okna", "okien"])) };
+            let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
             let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             s.tip = Some(name.clone());
@@ -646,7 +641,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: if down { rect(r.right() - 6.0, r.cy() - w / 2.0, 3.4, w) } else { rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4) }, draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite {
+                    key: format!("dot:{}", t.id),
+                    r: if down { rect(r.right() - 6.0, r.cy() - w / 2.0, 3.4, w) } else { rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4) },
+                    draw: Drawn::Dot(col),
+                    magnify: false,
+                });
             }
         });
     }
@@ -774,7 +774,7 @@ fn pill_down(f: &mut Flow, st: &State) {
             f.gap(4.0);
             if min > 0 {
                 f.text(&min.to_string(), 13.0, 600, c.text);
-                f.text("min", 11.0, 400, c.dim);
+                f.text(tr("min"), 11.0, 400, c.dim);
             } else {
                 f.text(tr("now"), 11.0, 600, c.text);
             }
@@ -811,8 +811,8 @@ fn pill(f: &mut Flow, st: &State) {
             let n = list.len() as u64;
             let title = match n {
                 1 => a.title.clone(),
-                _ if waits => plural(n, "agent waits for you", "agents wait for you", ["agent czeka na Ciebie", "agenci czekają na Ciebie", "agentów czeka na Ciebie"]),
-                _ => plural(n, "agent at work", "agents at work", ["agent pracuje", "agenci pracują", "agentów pracuje"]),
+                _ if waits => plural(n, "agent waits for you", "agents wait for you"),
+                _ => plural(n, "agent at work", "agents at work"),
             };
             let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
             f.add(w.clamp(60.0, 230.0), |ui, r| {
@@ -963,7 +963,7 @@ fn pill(f: &mut Flow, st: &State) {
             let w = f.sh.measure(&e.title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
             f.add(w, |ui, r| ui.text(&e.title, r, 13.0, 600, c.text));
             f.gap(8.0);
-            f.text(&if min > 0 { format!("{} {min} min", tr("in")) } else { tr("now").to_string() }, 12.5, 400, c.dim);
+            f.text(&if min > 0 { format!("{} {min} {}", tr("in"), tr("min")) } else { tr("now").to_string() }, 12.5, 400, c.dim);
             f.gap(18.0);
         }
     }

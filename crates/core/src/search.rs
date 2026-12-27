@@ -13,6 +13,13 @@ pub fn fold(c: char) -> char {
         'ú' | 'ù' | 'û' | 'ü' | 'ů' => 'u',
         'ź' | 'ż' | 'ž' => 'z',
         'ý' | 'ÿ' => 'y',
+        'ả' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'ầ' | 'ấ' | 'ẩ' | 'ẫ' | 'ậ' => 'a',
+        'đ' => 'd',
+        'ẻ' | 'ẽ' | 'ẹ' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
+        'ỉ' | 'ĩ' | 'ị' => 'i',
+        'ỏ' | 'ọ' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở' | 'ỡ' | 'ợ' => 'o',
+        'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
+        'ỳ' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
         c => c,
     }
 }
@@ -129,6 +136,7 @@ mod tests {
         assert_eq!(best("vsc", &apps), Some("Visual Studio Code"));
         assert_eq!(best("code", &apps), Some("Visual Studio Code"));
         assert_eq!(best("zrodlo", &apps), Some("Źródło"));
+        assert_eq!("Đồng hồ và trạng thái, cửa sổ, kỹ".chars().map(fold).collect::<String>(), "dong ho va trang thai, cua so, ky");
         assert_eq!(best("edge mic", &apps), Some("Microsoft Edge"));
         assert_eq!(best("dscrd", &apps), Some("Discord"));
         assert_eq!(best("qqq", &apps), None);

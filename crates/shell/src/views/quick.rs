@@ -35,7 +35,7 @@ fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
 
 #[test]
 fn brightness_never_controls_a_different_screen() {
-    let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
+    let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, vietnamese: false };
     let mut st = State::new(Default::default(), look);
     let ctx = Ctx { apps: 10, monitor: 1, dock: Default::default(), w: 1920.0, h: 1080.0 };
     st.screens.push(smooth_platform::power::Screen { monitor: 2, level: 0.5 });
@@ -171,11 +171,11 @@ fn face(st: &State, name: &str) -> (char, &'static str) {
         "cast" => (g::CAST, tr("Cast")),
         "access" => (g::ACCESS, tr("Accessibility")),
         "clipboard" => (g::PASTE, tr("Clipboard")),
-        "display" => (g::SCREEN, "Màn hình"),
-        "tasks" => (g::CPU, "Task Manager"),
+        "display" => (g::SCREEN, tr("Display")),
+        "tasks" => (g::CPU, tr("Task Manager")),
         "lock" => (g::LOCK, tr("Lock")),
-        "keyboard" => (g::KEYBOARD, "Bàn phím"),
-        _ => (g::SPEAKER, "Loa"),
+        "keyboard" => (g::KEYBOARD, tr("Keyboard")),
+        _ => (g::SPEAKER, tr("Speakers")),
     }
 }
 
@@ -262,7 +262,7 @@ fn movable(ui: &mut Ui, from: usize, name: &str, r: Rect, on: bool) {
     ui.p.fill(b, 8.0, c.text);
     ui.p.icon(if on { g::REMOVE } else { g::ADD }, b, 8.5, c.solid);
     let n = name.to_string();
-    let label = format!("{} {}", if on { "Ẩn" } else { "Hiện" }, face(ui.st, name).1);
+    let label = format!("{} {}", if on { tr("Hide") } else { tr("Show") }, face(ui.st, name).1);
     ui.spot(r, &label, 16.0, Act::Set(Rc::new(move |c| tiles::switch(&mut c.quick.tiles, &n)))).drag = Some(format!("{TILE}{name}"));
 }
 
@@ -271,10 +271,10 @@ fn main(ui: &mut Ui, mut a: Rect) {
     if st.arranging {
         let mut h = a.cut_top(40.0);
         h.cut_bottom(8.0);
-        ui.button(h.cut_right(72.0), None, "Xong", Kind::Primary, Act::Arrange(false));
+        ui.button(h.cut_right(72.0), None, tr("Done"), Kind::Primary, Act::Arrange(false));
         h.cut_right(8.0);
-        ui.button(h.cut_right(92.0), None, "Mặc định", Kind::Normal, Act::Set(Rc::new(|c| c.quick.tiles = tiles::first())));
-        ui.text("Sắp xếp", h.inset(4.0, 0.0), 15.0, 600, c.text);
+        ui.button(h.cut_right(92.0), None, tr("Defaults"), Kind::Normal, Act::Set(Rc::new(|c| c.quick.tiles = tiles::first())));
+        ui.text(tr("Arrange"), h.inset(4.0, 0.0), 15.0, 600, c.text);
     }
     let (parts, h) = tiles::place(&shown(st, ui.ctx), a.w);
     for (name, r) in parts {
@@ -294,7 +294,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     if st.arranging {
         let rest = hidden(st);
         if !rest.is_empty() {
-            ui.text("Đang ẩn", a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+            ui.text(tr("Hidden"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
         }
         for row in rest.chunks(4) {
             for (name, r) in row.iter().zip(a.cut_top(HIDDEN_ROW).columns(4, 8.0)) {
@@ -304,7 +304,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
                 movable(ui, from, name, r, false);
             }
         }
-        ui.center("Kéo để đổi chỗ, bấm để ẩn hoặc hiện lại", a.cut_top(22.0), 12.0, 400, c.dim);
+        ui.center(tr("Drag to arrange, click to hide or show"), a.cut_top(22.0), 12.0, 400, c.dim);
         return;
     }
     let icons = if st.arrow() { vec![] } else { tray(st) };
@@ -317,7 +317,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     ui.icon_button(foot.cut_right(36.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
     ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
-    ui.icon_button(foot.cut_right(36.0), g::EDIT, "Sắp xếp bảng này", Act::Arrange(true)).tip = Some("Sắp xếp bảng này".into());
+    ui.icon_button(foot.cut_right(36.0), g::EDIT, tr("Arrange this panel"), Act::Arrange(true)).tip = Some(tr("Arrange this panel").into());
     if let Some(b) = &st.battery {
         ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, c.text);
         foot.cut_left(6.0);
@@ -350,7 +350,7 @@ fn background(ui: &mut Ui, mut a: Rect) {
     let icons = tray(ui.st);
     ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, ui.c.dim);
     if icons.is_empty() {
-        ui.center("Không có app nào", a, 12.5, 400, ui.c.faint);
+        ui.center(tr("No apps"), a, 12.5, 400, ui.c.faint);
     }
     tray_rows(ui, &mut a, &icons, ARROW_COLS);
 }

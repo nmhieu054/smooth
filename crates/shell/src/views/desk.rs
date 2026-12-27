@@ -7,6 +7,7 @@ use smooth_core::color::rgb;
 use smooth_core::config::Island;
 use smooth_core::date::{minutes, Date};
 use smooth_core::desk::{Desk, Speaker, Speakers, COLOURS, DELAY, GAIN, STYLES};
+use smooth_core::i18n::{decimal, said, tr};
 use smooth_core::{rect, Rect};
 
 const ROW: f32 = 40.0;
@@ -58,7 +59,7 @@ fn colours(ui: &mut Ui, a: &mut Rect, now: i64, act: impl Fn(i64) -> Act) {
         if on {
             ui.p.stroke(r.inset(-4.0, -4.0), 19.0, 2.0, ui.c.accent);
         }
-        ui.spot(r, name, 15.0, act(n as i64)).role = Role::Radio(on);
+        ui.spot(r, tr(name), 15.0, act(n as i64)).role = Role::Radio(on);
     }
 }
 fn pairs(a: &mut Rect, n: usize, h: f32) -> Vec<Rect> {
@@ -71,13 +72,13 @@ fn ask(v: serde_json::Value) -> Act {
 pub fn draw(ui: &mut Ui, i: Island, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let d = &st.desk;
-    let (name, glyph, n) = if i == Island::Keyboard { ("Bàn phím F75", g::KEYBOARD, 0) } else { ("Loa XB10 + XB100", g::SPEAKER, 1) };
+    let (name, glyph, n) = if i == Island::Keyboard { (tr("F75 keyboard"), g::KEYBOARD, 0) } else { (tr("XB10 + XB100 speakers"), g::SPEAKER, 1) };
     let right = match i {
-        _ if d.waiting.iter().any(|w| w.starts_with("speaker") == (n == 1)) => "Đang làm…",
+        _ if d.waiting.iter().any(|w| w.starts_with("speaker") == (n == 1)) => tr("Working…"),
         Island::Keyboard => d.link.as_deref().unwrap_or_default(),
         _ => match &d.speakers {
-            Some(s) if s.tuning => "Đang căn…",
-            Some(s) if s.tool && !s.mixer => "Voicemeeter chưa chạy",
+            Some(s) if s.tuning => tr("Tuning…"),
+            Some(s) if s.tool && !s.mixer => tr("Voicemeeter is not running"),
             _ => "",
         },
     };
@@ -86,17 +87,17 @@ pub fn draw(ui: &mut Ui, i: Island, mut a: Rect) {
     if !ready(st, i) {
         let away = i == Island::Speakers && d.speakers.as_ref().is_some_and(|s| !s.tool);
         let (say, more) = match &d.wrong[n] {
-            _ if st.cfg.feeds.desk.is_empty() => ("Chưa nối với app F75", "Thiếu khóa desk trong config.toml"),
-            Some(e) => ("Chưa đọc được", e.as_str()),
-            None if away => ("Công cụ loa chưa chạy", "Bình thường nó tự chạy khi đăng nhập"),
-            None => ("Đang đọc…", ""),
+            _ if st.cfg.feeds.desk.is_empty() => (tr("Not linked to the F75 app"), tr("The key “desk” is missing in config.toml")),
+            Some(e) => (tr("Could not read it"), e.as_str()),
+            None if away => (tr("The speaker tool is not running"), tr("It normally starts when you sign in")),
+            None => (tr("Reading…"), ""),
         };
         ui.empty(rect(a.x, a.y, a.w, a.h - 46.0), glyph, say, more);
         let b = a.cut_bottom(36.0);
         if away {
-            ui.button(b, None, "Mở công cụ loa", Kind::Primary, ask(json!({"cmd": "speaker_start_tray"})));
+            ui.button(b, None, tr("Open the speaker tool"), Kind::Primary, ask(json!({"cmd": "speaker_start_tray"})));
         } else if d.wrong[n].is_some() {
-            ui.button(b, None, "Thử lại", Kind::Normal, Act::DeskLook(i));
+            ui.button(b, None, tr("Try again"), Kind::Normal, Act::DeskLook(i));
         }
         return;
     }
@@ -112,9 +113,9 @@ pub fn draw(ui: &mut Ui, i: Island, mut a: Rect) {
 
 fn on_off(on: bool) -> &'static str {
     if on {
-        "Đang bật"
+        tr("On")
     } else {
-        "Tắt"
+        tr("Off")
     }
 }
 
@@ -122,31 +123,31 @@ fn keyboard(ui: &mut Ui, d: &Desk, mut a: Rect) {
     let m = &d.music;
     let t = pairs(&mut a, 4, TILE);
     let music = if m.on { json!({"cmd": "music_stop"}) } else { d.follow(m) };
-    wide(ui, t[0], g::SPEAKER, "Theo nhạc", on_off(m.on), m.on, ask(music), None);
-    wide(ui, t[1], g::SUN, "Giữ thức", on_off(d.awake), d.awake, ask(json!({"cmd": "awake_set", "on": !d.awake})), None);
-    wide(ui, t[2], g::LOCK, "Khóa phím Win", on_off(d.win_lock), d.win_lock, ask(json!({"cmd": "set", "values": {"winlock": !d.win_lock as i64}})), None);
-    wide(ui, t[3], g::KEYBOARD, "Mở app F75", "Gán phím, sao lưu", false, Act::DeskApp(false), None);
-    ui.text(if m.on { "Kiểu nháy" } else { "Hiệu ứng đèn" }, a.cut_top(28.0), 12.5, 600, ui.c.dim);
+    wide(ui, t[0], g::SPEAKER, tr("Follow the music"), on_off(m.on), m.on, ask(music), None);
+    wide(ui, t[1], g::SUN, tr("Keep awake"), on_off(d.awake), d.awake, ask(json!({"cmd": "awake_set", "on": !d.awake})), None);
+    wide(ui, t[2], g::LOCK, tr("Lock the Win key"), on_off(d.win_lock), d.win_lock, ask(json!({"cmd": "set", "values": {"winlock": !d.win_lock as i64}})), None);
+    wide(ui, t[3], g::KEYBOARD, tr("Open the F75 app"), tr("Keys, backups"), false, Act::DeskApp(false), None);
+    ui.text(if m.on { tr("Way of flashing") } else { tr("Light effect") }, a.cut_top(28.0), 12.5, 600, ui.c.dim);
     if m.on {
         for ((id, name), r) in STYLES.iter().zip(pairs(&mut a, STYLES.len(), ROW)) {
-            choice(ui, r, name, m.style == *id, ask(d.follow(&smooth_core::desk::Music { style: id.to_string(), ..m.clone() })));
+            choice(ui, r, tr(name), m.style == *id, ask(d.follow(&smooth_core::desk::Music { style: id.to_string(), ..m.clone() })));
         }
         colours(ui, &mut a, m.colour, |n| ask(d.follow(&smooth_core::desk::Music { colour: n, ..m.clone() })));
-        dial(ui, &mut a, "Độ nhạy", &m.gain.to_string(), (m.gain - 1) as f32 / 9.0, Dial::MusicGain);
+        dial(ui, &mut a, tr("Sensitivity"), &m.gain.to_string(), (m.gain - 1) as f32 / 9.0, Dial::MusicGain);
         return;
     }
     for (l, r) in d.lights.iter().zip(pairs(&mut a, d.lights.len(), ROW)) {
-        choice(ui, r, &l.name, l.id == d.effect, ask(json!({"cmd": "set", "values": {"effect": l.id}})));
+        choice(ui, r, said(&l.name), l.id == d.effect, ask(json!({"cmd": "set", "values": {"effect": l.id}})));
     }
     let Some(l) = d.light() else { return };
     if let Some(n) = l.colour {
         colours(ui, &mut a, n, |n| ask(json!({"cmd": "set", "values": {"color": n}})));
     }
     if let Some(b) = l.brightness {
-        dial(ui, &mut a, "Độ sáng", &format!("{b}/9"), b as f32 / 9.0, Dial::Light);
+        dial(ui, &mut a, tr("Brightness"), &format!("{b}/9"), b as f32 / 9.0, Dial::Light);
     }
     if let Some(s) = l.speed {
-        dial(ui, &mut a, "Tốc độ", &format!("{s}/4"), s as f32 / 4.0, Dial::Speed);
+        dial(ui, &mut a, tr("Speed"), &format!("{s}/4"), s as f32 / 4.0, Dial::Speed);
     }
 }
 
@@ -158,41 +159,41 @@ fn speakers(ui: &mut Ui, s: &Speakers, mut a: Rect) {
         let mut r = a.cut_top(78.0);
         let mut line = r.cut_top(30.0);
         let act = say(json!({"cmd": "speaker_cmd", "action": "mute", "bus": bus, "on": !muted}));
-        ui.icon_button(line.cut_right(30.0), if *muted { g::MUTE } else { g::SPEAKER }, if *muted { "Bật tiếng" } else { "Tắt tiếng" }, act).role = Role::Toggle(*muted);
-        ui.right(&gain.map_or("–".into(), |g| format!("{g:+.1} dB")), line.cut_right(80.0), 12.5, 600, c.text);
+        ui.icon_button(line.cut_right(30.0), if *muted { g::MUTE } else { g::SPEAKER }, if *muted { tr("Unmute") } else { tr("Mute") }, act).role = Role::Toggle(*muted);
+        ui.right(&gain.map_or("–".into(), |g| decimal(format!("{g:+.1} dB"))), line.cut_right(80.0), 12.5, 600, c.text);
         ui.text(name, line.cut_left(56.0), 13.5, 600, c.text);
-        ui.text(if *connected { "Đã kết nối" } else { "Chưa kết nối" }, line, 12.0, 400, if *connected { c.dim } else { c.warn });
+        ui.text(if *connected { tr("Connected") } else { tr("Not connected") }, line, 12.0, 400, if *connected { c.dim } else { c.warn });
         if let Some(g) = gain {
-            ui.slider(r.cut_top(34.0), (g - GAIN.0) / (GAIN.1 - GAIN.0), None, &format!("Âm lượng {name}"), Slide::Dial(Dial::Gain(*bus)));
+            ui.slider(r.cut_top(34.0), (g - GAIN.0) / (GAIN.1 - GAIN.0), None, &tr("Volume of {}").replace("{}", name), Slide::Dial(Dial::Gain(*bus)));
         }
     }
     let mut row = a.cut_top(SLIDER + 8.0);
-    dial(ui, &mut row, "XB10 trễ thêm", &format!("{} ms", s.delay), s.delay as f32 / DELAY as f32, Dial::Delay);
+    dial(ui, &mut row, tr("Extra XB10 delay"), &format!("{} ms", s.delay), s.delay as f32 / DELAY as f32, Dial::Delay);
     let t = pairs(&mut a, 4, TILE);
     let set = |what: &str, on: bool| say(json!({"cmd": "speaker_cmd", "action": what, "on": on}));
-    wide(ui, t[0], g::RESTART, "Tự căn", "Khi loa kết nối lại", s.tunes_itself, set("cal_auto", !s.tunes_itself), None);
-    wide(ui, t[1], g::SUN, "Giữ XB10 kêu", "Cho lúc chơi game", s.kept_awake, set("fake", !s.kept_awake), None);
+    wide(ui, t[0], g::RESTART, tr("Tunes itself"), tr("On reconnecting"), s.tunes_itself, set("cal_auto", !s.tunes_itself), None);
+    wide(ui, t[1], g::SUN, tr("Keep XB10 awake"), tr("For playing games"), s.kept_awake, set("fake", !s.kept_awake), None);
     let eq = s.eq == Some(true);
-    wide(ui, t[2], g::SPEED, "EQ XB10", "Cắt bass 120 Hz", eq, set("eq10", !eq), None);
-    wide(ui, t[3], g::SPEAKER, "Mở tab Loa", "Trong app F75", false, Act::DeskApp(true), None);
+    wide(ui, t[2], g::SPEED, "EQ XB10", tr("Cuts bass at 120 Hz"), eq, set("eq10", !eq), None);
+    wide(ui, t[3], g::SPEAKER, tr("Speakers tab"), tr("In the F75 app"), false, Act::DeskApp(true), None);
     let mut l = a.cut_top(LAST);
     let (when, right, col) = match &s.tuned {
-        _ if s.tuning => ("Đang căn hoặc sắp căn…".to_string(), "", c.dim),
-        None => ("Chưa căn lần nào".to_string(), "", c.dim),
+        _ if s.tuning => (tr("Tuning now or soon…").to_string(), "", c.dim),
+        None => (tr("Never tuned").to_string(), "", c.dim),
         Some(t) => {
             let at = smooth_platform::util::to_local(t.at);
             let d = Date::of(at);
             let day = match Date::of(ui.st.now).days() - d.days() {
-                0 => "hôm nay".to_string(),
-                1 => "hôm qua".to_string(),
+                0 => tr("today").to_string(),
+                1 => tr("yesterday").to_string(),
                 _ => format!("{:02}/{:02}", d.d, d.m),
             };
             let time = minutes(at);
-            let when = format!("Lần căn gần nhất: {:02}:{:02} {day}", time / 60, time % 60);
+            let when = format!("{} {:02}:{:02} {day}", tr("Last tuned:"), time / 60, time % 60);
             if t.ok {
-                (when, "Thành công", c.dim)
+                (when, tr("Succeeded"), c.dim)
             } else {
-                (when, "Chưa đổi được", c.warn)
+                (when, tr("Nothing changed"), c.warn)
             }
         }
     };
@@ -200,10 +201,10 @@ fn speakers(ui: &mut Ui, s: &Speakers, mut a: Rect) {
     ui.right(right, top.cut_right(100.0), 12.0, 400, col);
     ui.text(&when, top, 12.0, 400, c.text);
     if let Some(t) = s.tuned.as_ref().filter(|_| !s.tuning) {
-        ui.text(&t.how, l.cut_top(18.0), 12.0, 400, c.dim);
+        ui.text(&t.why(), l.cut_top(18.0), 12.0, 400, c.dim);
     }
     let b = a.cut_top(36.0).columns(2, 8.0);
-    ui.button(b[0], None, if s.tuning { "Đang căn…" } else { "Căn lại ngay" }, Kind::Primary, if s.tuning { Act::None } else { say(json!({"cmd": "speaker_cmd", "action": "calibrate"})) });
+    ui.button(b[0], None, if s.tuning { tr("Tuning…") } else { tr("Tune again") }, Kind::Primary, if s.tuning { Act::None } else { say(json!({"cmd": "speaker_cmd", "action": "calibrate"})) });
     // The mixer starts its sound anew, for when it crackles or a speaker stays silent. Its window stays hidden.
-    ui.button(b[1], None, "Khởi động lại âm thanh", Kind::Normal, say(json!({"cmd": "speaker_cmd", "action": "restart_engine"})));
+    ui.button(b[1], None, tr("Restart the sound"), Kind::Normal, say(json!({"cmd": "speaker_cmd", "action": "restart_engine"})));
 }

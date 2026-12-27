@@ -6,7 +6,7 @@ use crate::ui::*;
 use smooth_core::config::*;
 use smooth_core::corner;
 use smooth_core::date::minutes;
-use smooth_core::i18n::{plural, tr};
+use smooth_core::i18n::{plural, tr, vietnamese};
 use smooth_core::release::Version;
 use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
@@ -175,15 +175,15 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
-        Island::Gpu => "Graphics card",
+        Island::Gpu => tr("Graphics card"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
-        Island::Keyboard => "Bàn phím F75",
-        Island::Speakers => "Loa",
+        Island::Keyboard => tr("F75 keyboard"),
+        Island::Speakers => tr("Speakers"),
     }
 }
 
@@ -193,7 +193,7 @@ fn rows(l: &mut List, p: Page) {
     match p {
         Page::General => {
             l.section(tr("Basics"));
-            l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Polski" => Lang::Pl));
+            l.pick(tr("Language"), "", picks!(if vietnamese() { Lang::Vi } else { Lang::En }, general.language; "Tiếng Việt" => Lang::Vi, "English" => Lang::En));
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, "24 h" => Clock::H24, "12 h" => Clock::H12));
@@ -209,7 +209,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(
                 tr("Background"),
                 tr("Live blurs what is behind; wallpaper costs less"),
-                picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, "Trong" => Glass::Clear, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
+                picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("See-through") => Glass::Clear, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
             if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
@@ -231,7 +231,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
-                l.pick("Trên màn phụ", "", picks!(cfg.bar.others, bar.others; "Như màn chính" => Others::Same, "Bên phải" => Others::Right));
+                l.pick(tr("On the other screens"), "", picks!(cfg.bar.others, bar.others; tr("Like the main one") => Others::Same, tr("On the right") => Others::Right));
             }
             l.pick(
                 tr("Hide by itself"),
@@ -249,8 +249,8 @@ fn rows(l: &mut List, p: Page) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            l.section("Cụm cạnh đồng hồ");
-            l.note("Kéo các icon trên thanh để đổi chỗ, kéo ra khỏi thanh để ẩn. Icon chạy nền thì kéo xuống từ bảng mà mũi tên mở ra.");
+            l.section(tr("Beside the clock"));
+            l.note(tr("Drag the icons on the bar to arrange them, or off the bar to hide them. Those of programs in the background are dragged down from the list the arrow opens."));
             let own = [("weather", tr("Weather")), (corner::BACKGROUND, tr("In the background")), ("network", tr("Network")), ("sound", tr("Volume")), ("battery", tr("Power"))];
             let mut all: Vec<(String, String)> = own.iter().filter(|o| o.0 != "battery" || st.battery.is_some()).map(|o| (o.0.into(), o.1.into())).collect();
             all.extend(super::quick::tray(st).into_iter().filter_map(|i| Some((st.tray_names.get(i)?.clone(), super::quick::tray_tip(&st.tray[i])))));
@@ -265,10 +265,10 @@ fn rows(l: &mut List, p: Page) {
             for n in &cfg.bar.hidden_tray {
                 let k = n.clone();
                 let title = st.tray_at(n).map_or(corner::program(n).unwrap_or(n).to_string(), |i| super::quick::tray_tip(&st.tray[i]));
-                l.button(&title, "Đang ẩn khỏi bảng app chạy nền", tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_tray.retain(|x| *x != k))));
+                l.button(&title, tr("Hidden from the list of background apps"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_tray.retain(|x| *x != k))));
             }
-            l.section("Bảng cài đặt nhanh");
-            l.button("Các nút trong bảng", "Kéo để đổi chỗ, bấm để ẩn hoặc hiện", "Sắp xếp", Act::Arrange(true));
+            l.section(tr("Quick settings panel"));
+            l.button(tr("Buttons in the panel"), tr("Drag to arrange, click to hide or show"), tr("Arrange"), Act::Arrange(true));
             l.section(tr("Apps"));
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
@@ -361,7 +361,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Where the numbers come from"));
             match st.found.t3 {
                 Some(n) => {
-                    let sub = format!("{} {}", tr("Found:"), plural(n as u64, "account with limits", "accounts with limits", ["konto z limitami", "konta z limitami", "kont z limitami"]));
+                    let sub = format!("{} {}", tr("Found:"), plural(n as u64, "account with limits", "accounts with limits"));
                     l.toggle("T3 Code", &sub, cfg.ai.t3, |c| c.ai.t3 ^= true)
                 }
                 None => {
@@ -378,7 +378,7 @@ fn rows(l: &mut List, p: Page) {
                 let name = if s.starts_with("https://") { short_url(s) } else { smooth_platform::util::file_stem(s) };
                 let sub = match st.found.own.get(i) {
                     Some(0) => tr("No limits in there").to_string(),
-                    Some(n) => plural(*n as u64, "account with limits", "accounts with limits", ["konto z limitami", "konta z limitami", "kont z limitami"]),
+                    Some(n) => plural(*n as u64, "account with limits", "accounts with limits"),
                     None => String::new(),
                 };
                 let gone = s.clone();
